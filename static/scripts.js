@@ -938,6 +938,15 @@ function initTransactionHistory() {
       const qs = new URLSearchParams({ address: addr });
       if (cursor) qs.set("cursor", cursor);
       const res = await fetch(`/api/wallet-transactions?${qs}`);
+      if (res.status === 503 && !cursor) {
+        const note = document.createElement("div");
+        note.className = "empty-msg";
+        note.textContent = "History is being prepared… retrying automatically.";
+        txList.innerHTML = ""; txList.appendChild(note);
+        loading = false;
+        setTimeout(() => selectAddress(addr, null), 4000);
+        return;
+      }
       if (!res.ok) throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
       const data = await res.json();
 
@@ -1408,6 +1417,7 @@ function renderStatus(s) {
     `uptime ${formatUptime(s.uptime_secs)}`,
     `${String(s.active_rpc || '—').replace(/^https?:\/\//, '')}`,
     `day ${Math.floor(Number(s.hexjson_days) || 0)}`,
+    `tx ${s.tx_history_wallets ?? 0} wallets`,
     `miners ${s.miners_active ?? 0}/${s.miners_completed ?? 0}`
   ];
   if (s.backfill?.running) {
