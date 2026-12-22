@@ -842,6 +842,174 @@ function submitAddMiner() {
 }
 window.submitAddMiner = submitAddMiner;
 
+/* ============================================================
+   Transaction History
+============================================================ */
+function initTransactionHistory() {
+  const modal = document.getElementById("tx-history-modal");
+  const openBtn = document.getElementById("tx-history-btn");
+  if (!modal || !openBtn) return;
+  const viewPicker = document.getElementById("tx-view-picker");
+  const viewList = document.getElementById("tx-view-list");
+  const addressList = document.getElementById("tx-address-list");
+  const pickerHint = document.getElementById("tx-picker-hint");
+  const txList = document.getElementById("tx-list");
+  const loadMoreBtn = document.getElementById("tx-load-more");
+  const currentAddrEl = document.getElementById("tx-current-addr");
+  const plsPriceEl = document.getElementById("tx-pls-price");
+  let currentAddress = null, nextCursor = null, loading = false;
+  const usdFmt = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+  const usdFine = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 6 });
+  const num = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+  const KIND_LABEL = { buy: "Buy", sell: "Sell", received: "Received", sent: "Sent" };
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const shortAddr = a => (a.length > 16 ? `${a.slice(0, 10)}…${a.slice(-6)}` : a);
+  
+  const openModal = () => { if (!modal.open) (modal.showModal ? modal.showModal() : modal.setAttribute("open", "")); };
+  const closeModal = () => { if (modal.open && modal.close) modal.close(); else modal.removeAttribute("open"); };
+  const showView = v => { viewPicker.hidden = v !== "picker"; viewList.hidden = v !== "list"; };
+
+  function open() {
+    currentAddress = null; nextCursor = null;
+    txList.innerHTML = ""; loadMoreBtn.hidden = true;
+    renderAddresses(); showView("picker"); openModal();
+  }
+
+  async function renderAddresses() {
+    addressList.innerHTML = `<div class="empty-msg">Loading wallet addresses…</div>`;
+    let addresses = [];
+    try {
+      const res = await fetch("/api/config");
+      if (res.ok) {
+        const cfg = await res.json();
+        addresses = (cfg.walletAddresses || "").split(",").map(s => s.trim()).filter(Boolean);
+      }
+    } catch { }
+
+    if (!addresses.length) {
+      pickerHint.hidden = true;
+      addressList.innerHTML = `<div class="empty-msg">No wallet addresses configured.<br>
+        Add one or more addresses in Settings → Wallet Addresses first.</div>`;
+      const settingsTab = [...document.querySelectorAll(".tab-btn")]
+        .find(b => b.textContent.trim().toLowerCase() === "settings");
+      if (settingsTab) {
+        const row = document.createElement("div");
+        row.className = "tx-loadmore-row";
+        const go = document.createElement("button");
+        go.type = "button"; go.className = "btn btn-secondary btn-sm";
+        go.textContent = "Open Settings";
+        go.addEventListener("click", () => { closeModal(); settingsTab.click(); });
+        row.appendChild(go); addressList.appendChild(row);
+      }
+      return;
+    }
+
+    pickerHint.hidden = false;
+    addressList.innerHTML = "";
+    for (const a of addresses) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "list-item tx-address-item";
+      btn.title = a;
+      btn.innerHTML = `<span class="mono">${esc(shortAddr(a))}</span>
+        <span class="tx-open-hint">View transactions →</span>`;
+      btn.addEventListener("click", () => selectAddress(a, null));
+      addressList.appendChild(btn);
+    }
+  }
+
+  async function selectAddress(addr, cursor) {
+    if (loading) return;
+    currentAddress = addr;
+    showView("list");
+    currentAddrEl.textContent = addr;
+    if (!cursor) {
+      txList.innerHTML = Array.from({ length: 4 },
+        () => `<div class="tx-item skeleton tx-skeleton"></div>`).join("");
+      loadMoreBtn.hidden = true;
+    } else {
+      loadMoreBtn.disabled = true;
+      loadMoreBtn.textContent = "Loading…";
+    }
+    loading = true;
+    try {
+      const qs = new URLSearchParams({ address: addr });
+      if (cursor) qs.set("cursor", cursor);
+      const res = await fetch(`/api/wallet-transactions?${qs}`);
+      if (!res.ok) throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
+      const data = await res.json();
+
+      plsPriceEl.textContent = data.pls_price_usd > 0 ? `PLS ${usdFine.format(data.pls_price_usd)}` : "";
+      nextCursor = data.next_cursor || null;
+      if (!cursor) txList.innerHTML = "";
+      if (!data.transactions.length && !cursor) {
+        txList.innerHTML = `<div class="empty-msg">No HEX transactions found for this wallet.</div>`;
+      }
+      const frag = document.createDocumentFragment();
+      for (const tx of data.transactions) frag.appendChild(renderTx(tx));
+      txList.appendChild(frag);
+      loadMoreBtn.hidden = !nextCursor;
+    } catch (err) {
+      nextCursor = null; loadMoreBtn.hidden = true;
+      const msg = document.createElement("div");
+      msg.className = "empty-msg";
+      msg.textContent = `Could not load transactions: ${err.message}`;
+      if (!cursor) txList.innerHTML = ""; 
+      txList.appendChild(msg);
+    } finally {
+      loading = false; loadMoreBtn.disabled = false;
+      loadMoreBtn.textContent = "Load older transactions";
+    }
+  }
+
+  function renderTx(tx) {
+    const el = document.createElement("div");
+    el.className = "tx-item";
+    const inflow = tx.kind === "buy" || tx.kind === "received";
+    const date = new Date(tx.timestamp * 1000)
+      .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    const other = tx.other
+      ? `<span class="tx-other">for ${num.format(tx.other_amount)} ${esc(tx.other.symbol)}</span>` : "";
+    const feePls = tx.gas_fee_pls > 0
+      ? `${tx.gas_fee_pls.toLocaleString(undefined, { maximumFractionDigits: 8 })} PLS (${usdFine.format(tx.gas_fee_usd)})`
+      : "n/a";
+    const gasBits = [
+      tx.gas_used ? `${tx.gas_used.toLocaleString()} gas` : "",
+      tx.gas_price_beats > 0 ? `${num.format(tx.gas_price_beats)} beat` : "",
+      `fee ${feePls}`,
+    ].filter(Boolean).join(" · ");
+
+    el.innerHTML = `
+      <div class="tx-row-main">
+        <span class="tx-kind ${tx.kind}">${KIND_LABEL[tx.kind] || tx.kind}</span>
+        <span class="tx-date">${esc(date)}</span>
+        <span class="tx-usd">${tx.hex_value_usd > 0
+          ? `${inflow ? "+" : "−"}${usdFmt.format(tx.hex_value_usd)}` : "—"}</span>
+      </div>
+      <div class="tx-row-amounts">
+        <span class="tx-hex-amount">${inflow ? "+" : "−"} ${num.format(tx.hex_amount)} HEX</span>
+        ${other}
+      </div>
+      <div class="tx-row-meta">
+        <span>${gasBits}</span>
+        <a href="https://scan.pulsechain.com/tx/${tx.tx_hash}" target="_blank"
+           rel="noopener noreferrer">${tx.tx_hash.slice(0, 10)}…${tx.tx_hash.slice(-6)}</a>
+      </div>`;
+    return el;
+  }
+
+  openBtn.addEventListener("click", open);
+  document.getElementById("tx-history-close")?.addEventListener("click", closeModal);
+  document.getElementById("tx-history-close-footer")?.addEventListener("click", closeModal);
+  document.getElementById("tx-back-btn")?.addEventListener("click", () => showView("picker"));
+  loadMoreBtn.addEventListener("click", () => {
+    if (nextCursor && currentAddress) selectAddress(currentAddress, nextCursor);
+  });
+  modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
+}
+
 // ---------------------------------------------------------------------------
 // History charts
 // ---------------------------------------------------------------------------
@@ -1472,6 +1640,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 150);
     setTimeout(() => clearInterval(iv), 8000);
   }
+
+  initTransactionHistory();
 
   window.addEventListener('beforeunload', () => { try { S.es?.close(); } catch {} });
 
