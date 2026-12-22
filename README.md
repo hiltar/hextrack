@@ -132,12 +132,14 @@ The browser uses JSON endpoints for live data,‍ chart data, historical data, c
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
+| `GET` | `/api/status` | Status of HEXTRACK
 | `GET` | `/api/events` | Live updates streamed over Server-Sent Events |
 | `POST` | `/api/refresh` | Refresh live data immediately |
 | `GET` / `POST` | `/api/config` | Read / save configuration |
 | `POST` | `/api/add-miner` | Track a new miner |
 | `POST` | `/api/end-miner` | Mark a miner as completed |
 | `POST` | `/api/delete-miner` | Remove a miner record |
+| `GET` | `/api/wallet-transactions` | HEX transactions for a configured wallet (Blockscout + RPC), cursor-paginated |
 
 <a id="deployment"></a>
 ## 📦 Build artifacts and deployment
