@@ -1243,15 +1243,6 @@ async fn refresh_wallet_data(state: &Arc<AppState>, addrs: &[String]) {
 // TRANSACTION HISTORY
 // ============================================================
 
-const BLOCKSCOUT_BASES: &[&str] = &["https://api.scan.pulsechain.com/api/v2"];
-const DEXSCREENER_PLS_URL: &str = "https://api.dexscreener.com/latest/dex/tokens/0xa1077a294dde1b09bb078844df40758a5d0f9a27";
-const GECKOTERMINAL_PLS_URL: &str = "https://api.geckoterminal.com/api/v2/networks/pulsechain/tokens/0xa1077a294dde1b09bb078844df40758a5d0f9a27";
-const TX_PAGE_CAP: usize = 50;
-const TX_DETAIL_CONCURRENCY: usize = 6;
-const TX_CACHE_TTL_SECS: u64 = 300;
-const PLS_PRICE_TTL_SECS: u64 = 60;
-const BLOCKSCOUT_TIMEOUT_SECS: u64 = 15;
-
 #[derive(Serialize, Clone, Debug)]
 struct TxToken { symbol: String, address: String, decimals: u32 }
 
