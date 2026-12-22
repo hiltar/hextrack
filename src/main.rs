@@ -49,8 +49,10 @@ const BLOCKSCOUT_BASES: &[&str] = &["https://api.scan.pulsechain.com/api/v2"];
 const DEXSCREENER_PLS_URL: &str = "https://api.dexscreener.com/latest/dex/tokens/0xa1077a294dde1b09bb078844df40758a5d0f9a27";
 const GECKOTERMINAL_PLS_URL: &str = "https://api.geckoterminal.com/api/v2/networks/pulsechain/tokens/0xa1077a294dde1b09bb078844df40758a5d0f9a27";
 const TX_PAGE_CAP: usize = 50;
-const TX_DETAIL_CONCURRENCY: usize = 6;
-const TX_CACHE_TTL_SECS: u64 = 300;
+const TX_REFRESH_SECS: u64 = 3_600;
+const TX_DETAIL_CONCURRENCY: usize = 4;
+const TX_WALLET_GAP_SECS: u64 = 120;
+const TX_MAX_DEPTH_PAGES: usize = 10;
 const PLS_PRICE_TTL_SECS: u64 = 60;
 const BLOCKSCOUT_TIMEOUT_SECS: u64 = 300;
 const HEARTS_PER_HEX: f64 = 1e8;
@@ -304,6 +306,7 @@ struct Status {
     last_daily_record: u64, backfill: BackfillStatus,
     miners_active: usize, miners_completed: usize, wallet_addresses: usize,
     last_wallet_refresh: u64, last_wallet_error: String,
+    tx_history_wallets: usize, last_tx_refresh: u64, last_tx_error: String,
 }
 #[derive(Clone, Serialize)]
 struct RpcStatus { url: String, failures: u32, cooldown_secs: u64, latency_ms: u64, active: bool }
@@ -461,7 +464,8 @@ struct AppState {
     shutdown: CancellationToken,
     started: Instant,
     pls_price_cache: Mutex<Option<(Instant, f64)>>,
-    tx_history_cache: RwLock<HashMap<String, (u64, WalletTxResponse)>>,
+    tx_history_cache: RwLock<HashMap<String, HashMap<Option<String>, WalletTxResponse>>>,
+    tx_history_inflight: Mutex<HashSet<String>>,
 }
 impl AppState {
     fn emit(&self, e: AppEvent) { let _ = self.events.send(e); }
@@ -1549,27 +1553,119 @@ async fn handle_wallet_transactions(State(state): State<Arc<AppState>>, Query(q)
             return (StatusCode::BAD_REQUEST, "address is not in the configured wallet list").into_response();
         }
     }
-    if q.cursor.is_none() {
-        let cache = state.tx_history_cache.read().await;
-        if let Some((ts, cached)) = cache.get(&addr) {
-            if unix_now().saturating_sub(*ts) < TX_CACHE_TTL_SECS {
-                return Json(cached.clone()).into_response();
-            }
-        }
+
+    if let Some(cached) = tx_cache_get(&state, &addr, &q.cursor).await {
+        return Json(cached).into_response();
     }
+
+    if q.cursor.is_none() {
+        let mut inflight = state.tx_history_inflight.lock().await;
+        if inflight.insert(addr.clone()) {
+            let st = state.clone();
+            let a = addr.clone();
+            tokio::spawn(async move {
+                match build_wallet_transactions(&st, &a, None).await {
+                    Ok(resp) => store_tx_page(&st, &a, None, resp).await,
+                    Err(e) => warn!("tx history for {a}: {e}"),
+                }
+                st.tx_history_inflight.lock().await.remove(&a);
+            });
+        }
+        return (StatusCode::SERVICE_UNAVAILABLE,
+            "transaction history is being prepared, please try again in a few seconds").into_response();
+    }
+
     match build_wallet_transactions(&state, &addr, q.cursor.as_deref()).await {
         Ok(resp) => {
-            if q.cursor.is_none() {
-                let mut cache = state.tx_history_cache.write().await;
-                cache.retain(|_, (ts, _)| unix_now().saturating_sub(*ts) < TX_CACHE_TTL_SECS);
-                cache.insert(addr.clone(), (unix_now(), resp.clone()));
-            }
-            Json(resp).into_response()
+            let out = resp.clone();
+            store_tx_page(&state, &addr, q.cursor.clone(), resp).await;
+            Json(out).into_response()
         }
         Err(e) => {
             warn!("wallet transactions for {addr}: {e}");
             (StatusCode::BAD_GATEWAY, e).into_response()
         }
+    }
+}
+
+async fn tx_cache_get(state: &AppState, addr: &str, cursor: &Option<String>) -> Option<WalletTxResponse> {
+    state.tx_history_cache.read().await
+        .get(addr).and_then(|pages| pages.get(cursor)).cloned()
+}
+
+async fn store_tx_page(state: &AppState, addr: &str, cursor: Option<String>, resp: WalletTxResponse) {
+    let mut cache = state.tx_history_cache.write().await;
+    let entry = cache.entry(addr.to_string()).or_default();
+    if cursor.is_none() {
+        entry.clear();
+    } else if entry.len() >= TX_MAX_DEPTH_PAGES {
+        entry.retain(|k, _| k.is_none());
+    }
+    entry.insert(cursor, resp);
+}
+
+async fn prune_tx_cache(state: &AppState, keep: &[String]) {
+    let keep: HashSet<&str> = keep.iter().map(|s| s.as_str()).collect();
+    state.tx_history_cache.write().await.retain(|addr, _| keep.contains(addr.as_str()));
+}
+
+async fn refresh_tx_histories(state: &Arc<AppState>, addrs: &[String], only_missing: bool) {
+    let mut fetched = false;
+    let mut last_error = String::new();
+    for addr in addrs {
+        if state.shutdown.is_cancelled() { return; }
+        if only_missing && tx_cache_get(state, addr, &None).await.is_some() { continue; }
+        if fetched {
+            tokio::select! {
+                _ = state.shutdown.cancelled() => return,
+                _ = tokio::time::sleep(Duration::from_secs(TX_WALLET_GAP_SECS)) => {}
+            }
+        }
+        fetched = true;
+        match build_wallet_transactions(state, addr, None).await {
+            Ok(resp) => {
+                store_tx_page(state, addr, None, resp).await;
+                info!("tx history refreshed for {addr}");
+            }
+            Err(e) => {
+                last_error = format!("{addr}: {e}");
+                warn!("tx history for {addr}: {e}");
+            }
+        }
+    }
+    if fetched {
+        let mut s = state.status.write().await;
+        s.last_tx_refresh = unix_now();
+        s.last_tx_error = last_error;
+    }
+}
+
+async fn tx_history_updater(state: Arc<AppState>) {
+    let mut rx = state.config_tx.subscribe();
+    let mut current = parse_addresses(&state.config.read().await.wallet_addresses);
+    if !current.is_empty() {
+        refresh_tx_histories(&state, &current, false).await;
+    }
+
+    loop {
+        let wake = tokio::select! {
+            _ = state.shutdown.cancelled() => break,
+            _ = tokio::time::sleep(Duration::from_secs(TX_REFRESH_SECS)) => "timer",
+            r = rx.recv() => { if r.is_err() { continue; } "config" }
+        };
+        if state.shutdown.is_cancelled() { break; }
+
+        let addrs = parse_addresses(&state.config.read().await.wallet_addresses);
+        prune_tx_cache(&state, &addrs).await;
+        if addrs.is_empty() { current = addrs; continue; }
+
+        match wake {
+            "timer" => refresh_tx_histories(&state, &addrs, false).await,
+            _ => {
+                if addrs != current { refresh_tx_histories(&state, &addrs, true).await; }
+            }
+        }
+        current = addrs;
     }
 }
 
@@ -1695,6 +1791,7 @@ async fn status_snapshot(state: &AppState) -> Status {
     s.miners_completed = miners.iter().filter(|m| m.is_completed()).count();
     s.wallet_addresses = parse_addresses(&cfg.wallet_addresses).len();
     if s.last_live_fetch == 0 { s.last_live_fetch = live.updated_at; }
+    s.tx_history_wallets = state.tx_history_cache.read().await.len();
     s
 }
 
@@ -1943,6 +2040,7 @@ async fn main() {
         started: Instant::now(),
         pls_price_cache: Mutex::new(None),
         tx_history_cache: RwLock::new(HashMap::new()),
+        tx_history_inflight: Mutex::new(HashSet::new()),
     });
 
     {
@@ -1967,6 +2065,7 @@ async fn main() {
         tokio::spawn(wallet_updater(state.clone())),
         tokio::spawn(chart_janitor(state.clone())),
         tokio::spawn(status_broadcaster(state.clone())),
+        tokio::spawn(tx_history_updater(state.clone())),
     ];
 
     let app = Router::new()
