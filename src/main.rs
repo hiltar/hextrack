@@ -1459,7 +1459,6 @@ async fn build_wallet_transactions(state: &Arc<AppState>, addr: &str, cursor: Op
 
     #[derive(Default)]
     struct Agg { ts: u64, hex_in: f64, hex_out: f64 }
-
     let mut order: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     let mut by_tx: HashMap<String, Agg> = HashMap::new();
@@ -1481,13 +1480,23 @@ async fn build_wallet_transactions(state: &Arc<AppState>, addr: &str, cursor: Op
     let nets: Vec<f64> = order.iter()
         .map(|h| { let a = &by_tx[h]; a.hex_in - a.hex_out }).collect();
 
+    let jobs: Vec<(usize, String, f64)> = order
+        .iter()
+        .enumerate()
+        .map(|(i, h)| (i, h.clone(), nets[i]))
+        .collect();
+
     let (gas, others) = tokio::join!(
         fetch_receipt_gas(state, &order),
         async {
-            let mut out: Vec<Option<OtherSide>> = vec![None; order.len()];
-            let mut st = stream::iter(order.iter().enumerate().map(|(i, h): (usize, &String)| {
-                let net = nets[i];
-                async move { (i, fetch_tx_other_side(state, h, addr, net >= 0.0).await) }})).buffer_unordered(TX_DETAIL_CONCURRENCY);
+            let mut out: Vec<Option<OtherSide>> = vec![None; jobs.len()];
+            let futs: Vec<_> = jobs
+                .into_iter()
+                .map(|(i, hash, net)| {
+                    async move { (i, fetch_tx_other_side(state, &hash, addr, net >= 0.0).await) }
+                })
+                .collect();
+            let mut st = stream::iter(futs).buffer_unordered(TX_DETAIL_CONCURRENCY);
             while let Some((i, o)) = st.next().await { out[i] = o; }
             out
         }
