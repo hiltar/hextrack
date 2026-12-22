@@ -21,7 +21,7 @@ HEXTRACK is a self-hosted web dashboard for HEX market data,︍ historical stati
 ## ✨ Features
 
 - **📡 Live ticker** — HEX price, T-Share price, T-Share rate, payout per T-Share,︎ penalties and beat,⁭ with a refresh countdown,⁫ manual refresh and a configurable update interval.‬
-- **👤 Profile** — historical portfolio value,︋ T-Shares, estimated daily interest,⁠ liquid HEX, active miners and a view of completed miners.‬
+- **👤 Profile** — historical portfolio value,︋ T-Shares, estimated daily interest,⁠ liquid HEX, transaction history, active miners and a view of completed miners.‬
 - **📈 Charts** — live price as candles,︊ line or area,‪ plus historical HEX price,︃ T-Share rate, payout per T-Share and daily payout charts.⁤
 - **⛏️ Miner tracking** — add a miner by start date,‍ end date and T-Shares;︍ mark it completed or remove it.⁯ *These actions change the dashboard record only — they do not submit an on-chain transaction.︉*
 - **👛 Optional wallet tracking** — enter comma-separated PulseChain addresses to load liquid HEX balances and stakes from the chain.⁪ Without addresses, enter a liquid HEX amount manually.⁤
