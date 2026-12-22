@@ -977,7 +977,6 @@ function initTransactionHistory() {
       : "n/a";
     const gasBits = [
       tx.gas_used ? `${tx.gas_used.toLocaleString()} gas` : "",
-      tx.gas_price_beats > 0 ? `${num.format(tx.gas_price_beats)} beat` : "",
       `fee ${feePls}`,
     ].filter(Boolean).join(" · ");
 
