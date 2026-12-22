@@ -43,10 +43,16 @@ const SEL_STAKE_COUNT: &str = "33060d90";
 const SEL_STAKE_LISTS: &str = "2607443b";
 const SEL_BALANCE_OF: &str = "70a08231";
 const SEL_AGGREGATE3: &str = "82ad56cb";
-
 const DEXSCREENER_URL: &str = "https://api.dexscreener.com/latest/dex/tokens/0x2b591e99afe9f32eaa6214f7b7629768c40eeb39";
 const GECKOTERMINAL_URL: &str ="https://api.geckoterminal.com/api/v2/networks/pulsechain/tokens/0x2b591e99afe9f32eaa6214f7b7629768c40eeb39";
-
+const BLOCKSCOUT_BASES: &[&str] = &["https://scan.pulsechain.com/api/v2"];
+const DEXSCREENER_PLS_URL: &str = "https://api.dexscreener.com/latest/dex/tokens/0xa1077a294dde1b09bb078844df40758a5d0f9a27";
+const GECKOTERMINAL_PLS_URL: &str = "https://api.geckoterminal.com/api/v2/networks/pulsechain/tokens/0xa1077a294dde1b09bb078844df40758a5d0f9a27";
+const TX_PAGE_CAP: usize = 50;
+const TX_DETAIL_CONCURRENCY: usize = 6;
+const TX_CACHE_TTL_SECS: u64 = 300;
+const PLS_PRICE_TTL_SECS: u64 = 60;
+const BLOCKSCOUT_TIMEOUT_SECS: u64 = 10;
 const HEARTS_PER_HEX: f64 = 1e8;
 const USDC_DECIMALS: u32 = 6;
 const HEX_DECIMALS: u32 = 8;
@@ -454,6 +460,8 @@ struct AppState {
     persister: Persister,
     shutdown: CancellationToken,
     started: Instant,
+    pls_price_cache: Mutex<Option<(Instant, f64)>>,
+    tx_history_cache: RwLock<HashMap<String, (u64, WalletTxResponse)>>,
 }
 impl AppState {
     fn emit(&self, e: AppEvent) { let _ = self.events.send(e); }
@@ -1232,6 +1240,333 @@ async fn refresh_wallet_data(state: &Arc<AppState>, addrs: &[String]) {
 }
 
 // ============================================================
+// TRANSACTION HISTORY
+// ============================================================
+
+#[derive(Serialize, Clone, Debug)]
+struct TxToken { symbol: String, address: String, decimals: u32 }
+
+#[derive(Serialize, Clone)]
+struct WalletTx {
+    tx_hash: String,
+    timestamp: u64,
+    kind: &'static str,
+    hex_amount: f64,
+    hex_price_usd: f64,
+    hex_value_usd: f64,
+    other: Option<TxToken>,
+    other_amount: f64,
+    gas_used: u64,
+    gas_price_beats: f64,
+    gas_fee_pls: f64,
+    gas_fee_usd: f64,
+}
+
+#[derive(Serialize, Clone)]
+struct WalletTxResponse {
+    address: String,
+    transactions: Vec<WalletTx>,
+    next_cursor: Option<String>,
+    pls_price_usd: f64,
+}
+
+#[derive(Clone)]
+struct OtherSide { token: TxToken, amount: f64 }
+
+struct RawTransfer {
+    tx_hash: String, ts: u64, from: String, to: String,
+    amount: f64, token_addr: String, token: TxToken,
+}
+
+fn json_num(v: Option<&serde_json::Value>) -> f64 {
+    v.and_then(|x| x.as_f64())
+        .or_else(|| v.and_then(|x| x.as_str()).and_then(|s| s.parse().ok()))
+        .unwrap_or(0.0)
+}
+
+fn parse_transfer_item(it: &serde_json::Value) -> Option<RawTransfer> {
+    let tx_hash = it.get("tx_hash")?.as_str()?.to_lowercase();
+    let ts = it.get("timestamp")?.as_str()?.parse::<Timestamp>().ok()?;
+    let ts = ts.as_second().max(0) as u64;
+    let from = it.pointer("/from/hash").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+    let to = it.pointer("/to/hash").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+    let token_addr = it.pointer("/token/address").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+    let symbol = it.pointer("/token/symbol").and_then(|v| v.as_str()).unwrap_or("?").to_string();
+    let decimals = json_num(it.pointer("/token/decimals")) as u32;
+    let raw = json_num(it.pointer("/total/value").or_else(|| it.get("total")));
+    let amount = raw / 10f64.powi(decimals.min(36) as i32);
+    if !amount.is_finite() { return None; }
+    Some(RawTransfer { tx_hash, ts, from, to, amount, token_addr,
+        token: TxToken { symbol, address: token_addr, decimals } })
+}
+
+async fn blockscout_get(state: &AppState, path: &str) -> Result<serde_json::Value, String> {
+    let mut last = String::from("no explorers");
+    for base in BLOCKSCOUT_BASES {
+        let url = format!("{base}{path}");
+        match state.client.get(&url)
+            .header(header::ACCEPT, "application/json")
+            .timeout(Duration::from_secs(BLOCKSCOUT_TIMEOUT_SECS))
+            .send().await
+        {
+            Ok(resp) if resp.status().is_success() => {
+                return resp.json().await.map_err(|e| format!("explorer decode: {e}"));
+            }
+            Ok(resp) => last = format!("{base}: HTTP {}", resp.status()),
+            Err(e) => last = format!("{base}: {e}"),
+        }
+    }
+    Err(format!("explorer request failed: {last}"))
+}
+
+fn encode_cursor(v: &serde_json::Value) -> Option<String> {
+    let obj = v.as_object()?;
+    if obj.is_empty() { return None; }
+    serde_json::to_string(v).ok()
+}
+
+fn cursor_to_query(cursor: &str) -> String {
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(cursor)
+        else { return String::new(); };
+    let mut q = String::new();
+    for (k, v) in map {
+        let val = match v {
+            serde_json::Value::String(s) => s.clone(),
+            serde_json::Value::Number(n) => n.to_string(),
+            _ => continue,
+        };
+        let key_ok = k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        let val_ok = val.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '|' | ','));
+        if key_ok && val_ok { q.push_str(&format!("{k}={val}&")); }
+    }
+    q.pop();
+    q
+}
+
+async fn fetch_hex_transfers(state: &AppState, addr: &str, cursor: Option<&str>)
+    -> Result<(Vec<RawTransfer>, Option<String>), String>
+{
+    let mut path = format!("/addresses/{addr}/token-transfers?type=ERC-20&token={HEX_CONTRACT}");
+    if let Some(c) = cursor {
+        let extra = cursor_to_query(c);
+        if !extra.is_empty() { path.push('&'); path.push_str(&extra); }
+    }
+    let v = blockscout_get(state, &path).await?;
+    let transfers = v.get("items").and_then(|i| i.as_array())
+        .map(|items| items.iter().filter_map(parse_transfer_item).collect())
+        .unwrap_or_default();
+    let next = v.get("next_page_params").filter(|n| !n.is_null()).and_then(encode_cursor);
+    Ok((transfers, next))
+}
+
+async fn fetch_tx_other_side(state: &AppState, tx_hash: &str, wallet: &str, hex_inflow: bool)
+    -> Option<OtherSide>
+{
+    let v = blockscout_get(state, &format!("/transactions/{tx_hash}/token-transfers?type=ERC-20"))
+        .await.ok()?;
+    let items = v.get("items")?.as_array()?;
+    let mut best: Option<OtherSide> = None;
+    for it in items {
+        let Some(r) = parse_transfer_item(it) else { continue };
+        if r.token_addr == HEX_CONTRACT { continue; }
+        let involved = if hex_inflow { r.from == wallet } else { r.to == wallet };
+        if !involved || r.amount <= 0.0 { continue; }
+        if best.as_ref().map(|b| r.amount > b.amount).unwrap_or(true) {
+            best = Some(OtherSide { token: r.token, amount: r.amount });
+        }
+    }
+    best
+}
+
+/// One batched RPC round-trip for all receipts: (gas_used, gas_price_wei).
+async fn fetch_receipt_gas(state: &AppState, hashes: &[String]) -> HashMap<String, (u64, f64)> {
+    let reqs: Vec<serde_json::Value> = hashes.iter().enumerate().map(|(i, h)| serde_json::json!({
+        "jsonrpc": "2.0", "id": i, "method": "eth_getTransactionReceipt", "params": [h]
+    })).collect();
+    let Ok(resp) = rpc_batch(state, reqs).await else { return HashMap::new() };
+    let mut out = HashMap::with_capacity(hashes.len());
+    for item in resp {
+        let id = item.get("id").and_then(|v| v.as_u64()).unwrap_or(u64::MAX) as usize;
+        if id >= hashes.len() { continue; }
+        let Some(res) = item.get("result") else { continue };
+        let gas_used = res.get("gasUsed").and_then(|v| v.as_str())
+            .and_then(|s| parse_hex_u64(s).ok()).unwrap_or(0);
+        let price = res.get("effectiveGasPrice").or_else(|| res.get("gasPrice"))
+            .and_then(|v| v.as_str()).and_then(|s| U256::from_hex(s).ok())
+            .map(|u| u.to_f64()).unwrap_or(0.0);
+        if gas_used > 0 || price > 0.0 { out.insert(hashes[id].clone(), (gas_used, price)); }
+    }
+    out
+}
+
+async fn fetch_pls_price_dexscreener(state: &AppState) -> Result<f64, String> {
+    let v: serde_json::Value = state.client.get(DEXSCREENER_PLS_URL).send().await
+        .map_err(|e| format!("dexscreener pls request: {e}"))?
+        .json().await.map_err(|e| format!("dexscreener pls decode: {e}"))?;
+    let mut pairs: Vec<&serde_json::Value> = v.get("pairs").and_then(|p| p.as_array())
+        .map(|a| a.iter().filter(|p| p.get("chainId").and_then(|c| c.as_str()) == Some("pulsechain")).collect())
+        .unwrap_or_default();
+    pairs.sort_by(|a, b| {
+        let l = |p: &serde_json::Value| p.pointer("/liquidity/usd").and_then(|x| x.as_f64()).unwrap_or(0.0);
+        l(b).partial_cmp(&l(a)).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let p = pairs.first().and_then(|p| p.get("priceUsd"))
+        .and_then(|x| x.as_f64().or_else(|| x.as_str().and_then(|s| s.parse().ok()))).unwrap_or(0.0);
+    if p > 0.0 && p.is_finite() { Ok(p) } else { Err("dexscreener pls: no valid price".into()) }
+}
+
+async fn fetch_pls_price_gecko(state: &AppState) -> Result<f64, String> {
+    let v: serde_json::Value = state.client.get(GECKOTERMINAL_PLS_URL)
+        .header(header::ACCEPT, "application/json")
+        .send().await.map_err(|e| format!("gecko pls request: {e}"))?
+        .json().await.map_err(|e| format!("gecko pls decode: {e}"))?;
+    let p = v.pointer("/data/attributes/price_usd").and_then(|x| x.as_str())
+        .and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+    if p > 0.0 && p.is_finite() { Ok(p) } else { Err("gecko pls: no valid price".into()) }
+}
+
+async fn pls_price_cached(state: &AppState) -> f64 {
+    {
+        let g = state.pls_price_cache.lock().await;
+        if let Some((at, p)) = *g {
+            if at.elapsed() < Duration::from_secs(PLS_PRICE_TTL_SECS) { return p; }
+        }
+    }
+    let p = match fetch_pls_price_dexscreener(state).await {
+        Ok(p) => p,
+        Err(e) => { warn!("PLS price via dexscreener failed: {e}"); fetch_pls_price_gecko(state).await.unwrap_or(0.0) }
+    };
+    if p > 0.0 { *state.pls_price_cache.lock().await = Some((Instant::now(), p)); }
+    p
+}
+
+/// Historical USD price from the cached hexjson (entries sorted by day ascending).
+fn hex_price_on_day(entries: &[HexJsonEntry], ts: u64) -> f64 {
+    if entries.is_empty() { return 0.0; }
+    let day = ts.saturating_sub(HEX_DAY_ZERO_UNIX as u64) / SECS_PER_DAY;
+    let idx = entries.partition_point(|e| e.current_day <= day);
+    for e in entries[..idx].iter().rev() {
+        if e.price_pulse_x > 0.0 && e.price_pulse_x.is_finite() { return e.price_pulse_x; }
+    }
+    entries.iter().find(|e| e.price_pulse_x > 0.0).map(|e| e.price_pulse_x).unwrap_or(0.0)
+}
+
+async fn build_wallet_transactions(state: &Arc<AppState>, addr: &str, cursor: Option<&str>)
+    -> Result<WalletTxResponse, String>
+{
+    let (transfers, next_cursor) = fetch_hex_transfers(state, addr, cursor).await?;
+    let pls_usd = pls_price_cached(state).await;
+
+    #[derive(Default)]
+    struct Agg { ts: u64, hex_in: f64, hex_out: f64 }
+
+    let mut order: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut by_tx: HashMap<String, Agg> = HashMap::new();
+    for t in &transfers {
+        let e = by_tx.entry(t.tx_hash.clone()).or_default();
+        if e.ts == 0 { e.ts = t.ts; }
+        if t.to == addr { e.hex_in += t.amount; }
+        else if t.from == addr { e.hex_out += t.amount; }
+        if seen.insert(t.tx_hash.clone()) { order.push(t.tx_hash.clone()); }
+    }
+    order.truncate(TX_PAGE_CAP);
+
+    let mut resp = WalletTxResponse {
+        address: addr.to_string(), transactions: Vec::new(),
+        next_cursor, pls_price_usd: pls_usd,
+    };
+    if order.is_empty() { return Ok(resp); }
+
+    let nets: Vec<f64> = order.iter()
+        .map(|h| { let a = &by_tx[h]; a.hex_in - a.hex_out }).collect();
+
+    let (gas, others) = tokio::join!(
+        fetch_receipt_gas(state, &order),
+        async {
+            let mut out: Vec<Option<OtherSide>> = vec![None; order.len()];
+            let mut st = stream::iter(order.iter().enumerate().map(|(i, h)| {
+                let net = nets[i];
+                async move { (i, fetch_tx_other_side(state, h, addr, net >= 0.0).await) }
+            })).buffer_unordered(TX_DETAIL_CONCURRENCY);
+            while let Some((i, o)) = st.next().await { out[i] = o; }
+            out
+        }
+    );
+
+    let entries = state.hex_json.read().await.clone();
+    let fallback_price = state.live_data.read().await.price_pulsechain;
+
+    for (i, h) in order.iter().enumerate() {
+        let agg = &by_tx[h];
+        let net = nets[i];
+        if net == 0.0 || !net.is_finite() { continue; }
+        let other = others.get(i).and_then(|o| o.clone());
+        let kind = match (net > 0.0, other.is_some()) {
+            (true, true) => "buy",
+            (true, false) => "received",
+            (false, true) => "sell",
+            (false, false) => "sent",
+        };
+        let price = { let p = hex_price_on_day(&entries, agg.ts); if p > 0.0 { p } else { fallback_price } };
+        let (gas_used, gas_price_wei) = gas.get(h).copied().unwrap_or((0, 0.0));
+        let fee_pls = gas_used as f64 * gas_price_wei / 1e18;
+        resp.transactions.push(WalletTx {
+            tx_hash: h.clone(),
+            timestamp: agg.ts,
+            kind,
+            hex_amount: net.abs(),
+            hex_price_usd: price,
+            hex_value_usd: net.abs() * price,
+            other: other.as_ref().map(|o| o.token.clone()),
+            other_amount: other.map(|o| o.amount).unwrap_or(0.0),
+            gas_used,
+            gas_price_beats: gas_price_wei / 1e9,
+            gas_fee_pls: fee_pls,
+            gas_fee_usd: fee_pls * pls_usd,
+        });
+    }
+    Ok(resp)
+}
+
+#[derive(Deserialize)]
+struct WalletTxQuery { address: String, cursor: Option<String> }
+
+async fn handle_wallet_transactions(State(state): State<Arc<AppState>>, Query(q): Query<WalletTxQuery>) -> Response {
+    let Some(addr) = normalize_address(&q.address) else {
+        return (StatusCode::BAD_REQUEST, "invalid wallet address").into_response();
+    };
+    {
+        let cfg = state.config.read().await;
+        if !parse_addresses(&cfg.wallet_addresses).contains(&addr) {
+            return (StatusCode::BAD_REQUEST, "address is not in the configured wallet list").into_response();
+        }
+    }
+    if q.cursor.is_none() {
+        let cache = state.tx_history_cache.read().await;
+        if let Some((ts, cached)) = cache.get(&addr) {
+            if unix_now().saturating_sub(*ts) < TX_CACHE_TTL_SECS {
+                return Json(cached.clone()).into_response();
+            }
+        }
+    }
+    match build_wallet_transactions(&state, &addr, q.cursor.as_deref()).await {
+        Ok(resp) => {
+            if q.cursor.is_none() {
+                let mut cache = state.tx_history_cache.write().await;
+                cache.retain(|_, (ts, _)| unix_now().saturating_sub(*ts) < TX_CACHE_TTL_SECS);
+                cache.insert(addr.clone(), (unix_now(), resp.clone()));
+            }
+            Json(resp).into_response()
+        }
+        Err(e) => {
+            warn!("wallet transactions for {addr}: {e}");
+            (StatusCode::BAD_GATEWAY, e).into_response()
+        }
+    }
+}
+
+// ============================================================
 // BACKGROUND TASKS
 // ============================================================
 async fn live_data_updater(state: Arc<AppState>) {
@@ -1599,6 +1934,8 @@ async fn main() {
         persister: Persister { tx: ptx },
         shutdown: shutdown.clone(),
         started: Instant::now(),
+        pls_price_cache: Mutex::new(None),
+        tx_history_cache: RwLock::new(HashMap::new()),
     });
 
     {
@@ -1637,6 +1974,7 @@ async fn main() {
         .route("/api/refresh", post(handle_refresh))
         .route("/api/status", get(handle_status))
         .route("/api/events", get(handle_events))
+        .route("/api/wallet-transactions", get(handle_wallet_transactions))
         .fallback(get(handle_static))
         .layer(CompressionLayer::new())
         .with_state(state.clone());
