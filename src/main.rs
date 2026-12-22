@@ -1296,8 +1296,8 @@ fn parse_transfer_item(it: &serde_json::Value) -> Option<RawTransfer> {
     let raw = json_num(it.pointer("/total/value").or_else(|| it.get("total")));
     let amount = raw / 10f64.powi(decimals.min(36) as i32);
     if !amount.is_finite() { return None; }
-    Some(RawTransfer { tx_hash, ts, from, to, amount, token_addr,
-        token: TxToken { symbol, address: token_addr, decimals } })
+    let token = TxToken { symbol, address: token_addr.clone(), decimals };
+    Some(RawTransfer { tx_hash, ts, from, to, amount, token_addr, token })
 }
 
 async fn blockscout_get(state: &AppState, path: &str) -> Result<serde_json::Value, String> {
@@ -1485,10 +1485,9 @@ async fn build_wallet_transactions(state: &Arc<AppState>, addr: &str, cursor: Op
         fetch_receipt_gas(state, &order),
         async {
             let mut out: Vec<Option<OtherSide>> = vec![None; order.len()];
-            let mut st = stream::iter(order.iter().enumerate().map(|(i, h)| {
+            let mut st = stream::iter(order.iter().enumerate().map(|(i, h): (usize, &String)| {
                 let net = nets[i];
-                async move { (i, fetch_tx_other_side(state, h, addr, net >= 0.0).await) }
-            })).buffer_unordered(TX_DETAIL_CONCURRENCY);
+                async move { (i, fetch_tx_other_side(state, h, addr, net >= 0.0).await) }})).buffer_unordered(TX_DETAIL_CONCURRENCY);
             while let Some((i, o)) = st.next().await { out[i] = o; }
             out
         }
