@@ -45,14 +45,14 @@ const SEL_BALANCE_OF: &str = "70a08231";
 const SEL_AGGREGATE3: &str = "82ad56cb";
 const DEXSCREENER_URL: &str = "https://api.dexscreener.com/latest/dex/tokens/0x2b591e99afe9f32eaa6214f7b7629768c40eeb39";
 const GECKOTERMINAL_URL: &str ="https://api.geckoterminal.com/api/v2/networks/pulsechain/tokens/0x2b591e99afe9f32eaa6214f7b7629768c40eeb39";
-const BLOCKSCOUT_V1_BASES: &[&str] = &["https://api.scan.pulsechain.com/api"];
+const BLOCKSCOUT_BASES: &[&str] = &["https://api.scan.pulsechain.com/api/v2"];
 const DEXSCREENER_PLS_URL: &str = "https://api.dexscreener.com/latest/dex/tokens/0xa1077a294dde1b09bb078844df40758a5d0f9a27";
 const GECKOTERMINAL_PLS_URL: &str = "https://api.geckoterminal.com/api/v2/networks/pulsechain/tokens/0xa1077a294dde1b09bb078844df40758a5d0f9a27";
 const TX_PAGE_CAP: usize = 50;
 const TX_DETAIL_CONCURRENCY: usize = 6;
 const TX_CACHE_TTL_SECS: u64 = 300;
 const PLS_PRICE_TTL_SECS: u64 = 60;
-const BLOCKSCOUT_TIMEOUT_SECS: u64 = 10;
+const BLOCKSCOUT_TIMEOUT_SECS: u64 = 15;
 const HEARTS_PER_HEX: f64 = 1e8;
 const USDC_DECIMALS: u32 = 6;
 const HEX_DECIMALS: u32 = 8;
@@ -1243,6 +1243,15 @@ async fn refresh_wallet_data(state: &Arc<AppState>, addrs: &[String]) {
 // TRANSACTION HISTORY
 // ============================================================
 
+const BLOCKSCOUT_BASES: &[&str] = &["https://api.scan.pulsechain.com/api/v2"];
+const DEXSCREENER_PLS_URL: &str = "https://api.dexscreener.com/latest/dex/tokens/0xa1077a294dde1b09bb078844df40758a5d0f9a27";
+const GECKOTERMINAL_PLS_URL: &str = "https://api.geckoterminal.com/api/v2/networks/pulsechain/tokens/0xa1077a294dde1b09bb078844df40758a5d0f9a27";
+const TX_PAGE_CAP: usize = 50;
+const TX_DETAIL_CONCURRENCY: usize = 6;
+const TX_CACHE_TTL_SECS: u64 = 300;
+const PLS_PRICE_TTL_SECS: u64 = 60;
+const BLOCKSCOUT_TIMEOUT_SECS: u64 = 15;
+
 #[derive(Serialize, Clone, Debug)]
 struct TxToken { symbol: String, address: String, decimals: u32 }
 
@@ -1278,9 +1287,31 @@ struct RawTransfer {
     amount: f64, token_addr: String, token: TxToken,
 }
 
-async fn blockscout_get_v1(state: &AppState, path: &str) -> Result<serde_json::Value, String> {
+fn json_num(v: Option<&serde_json::Value>) -> f64 {
+    v.and_then(|x| x.as_f64())
+        .or_else(|| v.and_then(|x| x.as_str()).and_then(|s| s.parse().ok()))
+        .unwrap_or(0.0)
+}
+
+fn parse_transfer_item(it: &serde_json::Value) -> Option<RawTransfer> {
+    let tx_hash = it.get("tx_hash")?.as_str()?.to_lowercase();
+    let ts = it.get("timestamp")?.as_str()?.parse::<Timestamp>().ok()?;
+    let ts = ts.as_second().max(0) as u64;
+    let from = it.pointer("/from/hash").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+    let to = it.pointer("/to/hash").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+    let token_addr = it.pointer("/token/address").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+    let symbol = it.pointer("/token/symbol").and_then(|v| v.as_str()).unwrap_or("?").to_string();
+    let decimals = json_num(it.pointer("/token/decimals")) as u32;
+    let raw = json_num(it.pointer("/total/value").or_else(|| it.get("total")));
+    let amount = raw / 10f64.powi(decimals.min(36) as i32);
+    if !amount.is_finite() { return None; }
+    let token = TxToken { symbol, address: token_addr.clone(), decimals };
+    Some(RawTransfer { tx_hash, ts, from, to, amount, token_addr, token })
+}
+
+async fn blockscout_get(state: &AppState, path: &str) -> Result<serde_json::Value, String> {
     let mut last = String::from("no explorers");
-    for base in BLOCKSCOUT_V1_BASES {
+    for base in BLOCKSCOUT_BASES {
         let url = format!("{base}{path}");
         match state.client.get(&url)
             .header(header::ACCEPT, "application/json")
@@ -1297,73 +1328,60 @@ async fn blockscout_get_v1(state: &AppState, path: &str) -> Result<serde_json::V
     Err(format!("explorer request failed: {last}"))
 }
 
+fn encode_cursor(v: &serde_json::Value) -> Option<String> {
+    let obj = v.as_object()?;
+    if obj.is_empty() { return None; }
+    serde_json::to_string(v).ok()
+}
+
+fn cursor_to_query(cursor: &str) -> String {
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(cursor)
+        else { return String::new(); };
+    let mut q = String::new();
+    for (k, v) in map {
+        let val = match v {
+            serde_json::Value::String(s) => s.clone(),
+            serde_json::Value::Number(n) => n.to_string(),
+            _ => continue,
+        };
+        let key_ok = k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        let val_ok = val.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '|' | ','));
+        if key_ok && val_ok { q.push_str(&format!("{k}={val}&")); }
+    }
+    q.pop();
+    q
+}
+
 async fn fetch_hex_transfers(state: &AppState, addr: &str, cursor: Option<&str>)
     -> Result<(Vec<RawTransfer>, Option<String>), String>
 {
-    let page: u32 = cursor.and_then(|c| c.parse().ok()).unwrap_or(1);
-    let path = format!("?module=account&action=tokentx&address={addr}&contractaddress={HEX_CONTRACT}&page={page}&offset=50&sort=desc");
-    let v = blockscout_get_v1(state, &path).await?;
-    
-    let status = v.get("status").and_then(|s| s.as_str()).unwrap_or("0");
-    if status != "1" {
-        let msg = v.get("message").and_then(|m| m.as_str()).unwrap_or("unknown error");
-        if msg == "No token transfers found" {
-            return Ok((Vec::new(), None));
-        }
-        return Err(format!("explorer API error: {}", msg));
+    let mut path = format!("/addresses/{addr}/token-transfers?type=ERC-20&token={HEX_CONTRACT}");
+    if let Some(c) = cursor {
+        let extra = cursor_to_query(c);
+        if !extra.is_empty() { path.push('&'); path.push_str(&extra); }
     }
-
-    let items = v.get("result").and_then(|r| r.as_array()).cloned().unwrap_or_default();
-    let mut transfers = Vec::new();
-    for it in &items {
-        let tx_hash = it.get("hash").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
-        let ts = it.get("timeStamp").and_then(|v| v.as_str()).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-        let from = it.get("from").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
-        let to = it.get("to").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
-        let token_addr = it.get("contractAddress").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
-        let symbol = it.get("tokenSymbol").and_then(|v| v.as_str()).unwrap_or("?").to_string();
-        let decimals = it.get("tokenDecimal").and_then(|v| v.as_str()).and_then(|s| s.parse::<u32>().ok()).unwrap_or(18);
-        let raw = it.get("value").and_then(|v| v.as_str()).and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-        let amount = raw / 10f64.powi(decimals.min(36) as i32);
-        if !amount.is_finite() { continue; }
-        
-        let token = TxToken { symbol, address: token_addr.clone(), decimals };
-        transfers.push(RawTransfer { tx_hash, ts, from, to, amount, token_addr, token });
-    }
-    
-    let next_cursor = if items.len() == 50 { Some((page + 1).to_string()) } else { None };
-    Ok((transfers, next_cursor))
+    let v = blockscout_get(state, &path).await?;
+    let transfers = v.get("items").and_then(|i| i.as_array())
+        .map(|items| items.iter().filter_map(parse_transfer_item).collect())
+        .unwrap_or_default();
+    let next = v.get("next_page_params").filter(|n| !n.is_null()).and_then(encode_cursor);
+    Ok((transfers, next))
 }
 
 async fn fetch_tx_other_side(state: &AppState, tx_hash: &str, wallet: &str, hex_inflow: bool)
     -> Option<OtherSide>
 {
-    let path = format!("?module=account&action=tokentx&txhash={tx_hash}");
-    let v = blockscout_get_v1(state, &path).await.ok()?;
-    let status = v.get("status").and_then(|s| s.as_str()).unwrap_or("0");
-    if status != "1" { return None; }
-    
-    let items = v.get("result")?.as_array()?;
+    let v = blockscout_get(state, &format!("/transactions/{tx_hash}/token-transfers?type=ERC-20"))
+        .await.ok()?;
+    let items = v.get("items")?.as_array()?;
     let mut best: Option<OtherSide> = None;
     for it in items {
-        let token_addr = it.get("contractAddress").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
-        if token_addr == HEX_CONTRACT { continue; }
-        
-        let from = it.get("from").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
-        let to = it.get("to").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
-        let involved = if hex_inflow { from == wallet } else { to == wallet };
-        
-        let decimals = it.get("tokenDecimal").and_then(|v| v.as_str()).and_then(|s| s.parse::<u32>().ok()).unwrap_or(18);
-        let raw = it.get("value").and_then(|v| v.as_str()).and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-        let amount = raw / 10f64.powi(decimals.min(36) as i32);
-        
-        if !involved || amount <= 0.0 || !amount.is_finite() { continue; }
-        
-        let symbol = it.get("tokenSymbol").and_then(|v| v.as_str()).unwrap_or("?").to_string();
-        let token = TxToken { symbol, address: token_addr, decimals };
-        
-        if best.as_ref().map(|b| amount > b.amount).unwrap_or(true) {
-            best = Some(OtherSide { token, amount });
+        let Some(r) = parse_transfer_item(it) else { continue };
+        if r.token_addr == HEX_CONTRACT { continue; }
+        let involved = if hex_inflow { r.from == wallet } else { r.to == wallet };
+        if !involved || r.amount <= 0.0 { continue; }
+        if best.as_ref().map(|b| r.amount > b.amount).unwrap_or(true) {
+            best = Some(OtherSide { token: r.token, amount: r.amount });
         }
     }
     best
@@ -1430,7 +1448,6 @@ async fn pls_price_cached(state: &AppState) -> f64 {
     p
 }
 
-/// Historical USD price from the cached hexjson (entries sorted by day ascending).
 fn hex_price_on_day(entries: &[HexJsonEntry], ts: u64) -> f64 {
     if entries.is_empty() { return 0.0; }
     let day = ts.saturating_sub(HEX_DAY_ZERO_UNIX as u64) / SECS_PER_DAY;
