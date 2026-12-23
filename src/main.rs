@@ -53,8 +53,9 @@ const TX_REFRESH_SECS: u64 = 3_600;
 const TX_DETAIL_CONCURRENCY: usize = 4;
 const TX_WALLET_GAP_SECS: u64 = 120;
 const TX_MAX_DEPTH_PAGES: usize = 10;
+const TX_WINDOW_MAX_PAGES: usize = 4;
 const PLS_PRICE_TTL_SECS: u64 = 60;
-const BLOCKSCOUT_TIMEOUT_SECS: u64 = 300;
+const BLOCKSCOUT_TIMEOUT_SECS: u64 = 60;
 const HEARTS_PER_HEX: f64 = 1e8;
 const USDC_DECIMALS: u32 = 6;
 const HEX_DECIMALS: u32 = 8;
@@ -464,7 +465,7 @@ struct AppState {
     shutdown: CancellationToken,
     started: Instant,
     pls_price_cache: Mutex<Option<(Instant, f64)>>,
-    tx_history_cache: RwLock<HashMap<String, HashMap<Option<String>, WalletTxResponse>>>,
+    tx_history_cache: RwLock<HashMap<String, HashMap<Option<String>, Arc<WalletTxResponse>>>>,
     tx_history_inflight: Mutex<HashSet<String>>,
 }
 impl AppState {
