@@ -1254,7 +1254,7 @@ struct TxToken { symbol: String, address: String, decimals: u32 }
 struct WalletTx {
     tx_hash: String,
     timestamp: u64,
-    kind: &'static str,
+    kind: &'static str, // buy | sell | received | sent
     hex_amount: f64,
     hex_price_usd: f64,
     hex_value_usd: f64,
@@ -1278,7 +1278,8 @@ struct WalletTxResponse {
 struct OtherSide { token: TxToken, amount: f64 }
 
 struct RawTransfer {
-    tx_hash: String, ts: u64, from: String, to: String,
+    tx_hash: String, ts: u64, block_number: u64,
+    from: String, to: String,
     amount: f64, token_addr: String, token: TxToken,
 }
 
@@ -1288,36 +1289,63 @@ fn json_num(v: Option<&serde_json::Value>) -> f64 {
         .unwrap_or(0.0)
 }
 
+fn is_burn_address(a: &str) -> bool {
+    a == "0x0000000000000000000000000000000000000000"
+        || a == "0x000000000000000000000000000000000000dead"
+}
+
 fn parse_transfer_item(it: &serde_json::Value) -> Option<RawTransfer> {
     let tx_hash = it.get("tx_hash")?.as_str()?.to_lowercase();
+    // Bug fix #2: validate hash before it ever reaches a frontend href
+    if tx_hash.len() != 66 || !tx_hash[2..].chars().all(|c| c.is_ascii_hexdigit()) { return None; }
     let ts = it.get("timestamp")?.as_str()?.parse::<Timestamp>().ok()?;
     let ts = ts.as_second().max(0) as u64;
+    let block_number = it.get("block_number").and_then(|v| v.as_u64()).unwrap_or(0);
     let from = it.pointer("/from/hash").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
     let to = it.pointer("/to/hash").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
     let token_addr = it.pointer("/token/address").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
     let symbol = it.pointer("/token/symbol").and_then(|v| v.as_str()).unwrap_or("?").to_string();
-    let decimals = json_num(it.pointer("/token/decimals")) as u32;
+    // Bug fix #3: never guess decimals — a missing value would inflate amounts by 10^decimals
+    let dec = json_num(it.pointer("/token/decimals").or_else(|| it.pointer("/total/decimals")));
+    if !(0.0..=36.0).contains(&dec) || it.pointer("/token/decimals").or_else(|| it.pointer("/total/decimals")).is_none() {
+        return None;
+    }
+    let decimals = dec as u32;
     let raw = json_num(it.pointer("/total/value").or_else(|| it.get("total")));
-    let amount = raw / 10f64.powi(decimals.min(36) as i32);
-    if !amount.is_finite() { return None; }
+    let amount = raw / 10f64.powi(decimals as i32);
+    if !amount.is_finite() || amount < 0.0 { return None; }
     let token = TxToken { symbol, address: token_addr.clone(), decimals };
-    Some(RawTransfer { tx_hash, ts, from, to, amount, token_addr, token })
+    Some(RawTransfer { tx_hash, ts, block_number, from, to, amount, token_addr, token })
 }
 
 async fn blockscout_get(state: &AppState, path: &str) -> Result<serde_json::Value, String> {
     let mut last = String::from("no explorers");
     for base in BLOCKSCOUT_BASES {
         let url = format!("{base}{path}");
-        match state.client.get(&url)
-            .header(header::ACCEPT, "application/json")
-            .timeout(Duration::from_secs(BLOCKSCOUT_TIMEOUT_SECS))
-            .send().await
-        {
-            Ok(resp) if resp.status().is_success() => {
-                return resp.json().await.map_err(|e| format!("explorer decode: {e}"));
+        for attempt in 0..3u64 {
+            if state.shutdown.is_cancelled() { return Err("shutdown".into()); }
+            match state.client.get(&url)
+                .header(header::ACCEPT, "application/json")
+                .timeout(Duration::from_secs(BLOCKSCOUT_TIMEOUT_SECS))
+                .send().await
+            {
+                Ok(resp) if resp.status().is_success() => {
+                    return resp.json().await.map_err(|e| format!("explorer decode: {e}"));
+                }
+                Ok(resp) => {
+                    let st = resp.status();
+                    last = format!("{base}: HTTP {st}");
+                    if st.is_client_error() && st != StatusCode::TOO_MANY_REQUESTS { break; }
+                    if attempt < 2 {
+                        let pause = if st == StatusCode::TOO_MANY_REQUESTS { 30 * (attempt + 1) } else { 2 << attempt };
+                        tokio::time::sleep(Duration::from_secs(pause)).await;
+                    }
+                }
+                Err(e) => {
+                    last = format!("{base}: {e}");
+                    if attempt < 2 { tokio::time::sleep(Duration::from_secs(2 << attempt)).await; }
+                }
             }
-            Ok(resp) => last = format!("{base}: HTTP {}", resp.status()),
-            Err(e) => last = format!("{base}: {e}"),
         }
     }
     Err(format!("explorer request failed: {last}"))
@@ -1329,22 +1357,32 @@ fn encode_cursor(v: &serde_json::Value) -> Option<String> {
     serde_json::to_string(v).ok()
 }
 
+fn pct_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+// Bug fix #1: encode instead of silently dropping params
 fn cursor_to_query(cursor: &str) -> String {
     let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(cursor)
         else { return String::new(); };
-    let mut q = String::new();
+    let mut parts = Vec::new();
     for (k, v) in map {
         let val = match v {
             serde_json::Value::String(s) => s.clone(),
             serde_json::Value::Number(n) => n.to_string(),
+            serde_json::Value::Bool(b) => b.to_string(),
             _ => continue,
         };
-        let key_ok = k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-        let val_ok = val.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '|' | ','));
-        if key_ok && val_ok { q.push_str(&format!("{k}={val}&")); }
+        parts.push(format!("{}={}", pct_encode(&k), pct_encode(&val)));
     }
-    q.pop();
-    q
+    parts.join("&")
 }
 
 async fn fetch_hex_transfers(state: &AppState, addr: &str, cursor: Option<&str>)
@@ -1363,23 +1401,60 @@ async fn fetch_hex_transfers(state: &AppState, addr: &str, cursor: Option<&str>)
     Ok((transfers, next))
 }
 
+/// Efficiency: fetch the wallet's ALL-token transfers covering [min_block, head]
+/// so counterparties resolve locally instead of 1 explorer call per transaction.
+/// Returns (transfers grouped by tx, lowest covered block, history exhausted).
+async fn fetch_transfer_window(state: &AppState, addr: &str, min_block: u64)
+    -> (HashMap<String, Vec<RawTransfer>>, u64, bool)
+{
+    let mut by_tx: HashMap<String, Vec<RawTransfer>> = HashMap::new();
+    let mut covered = u64::MAX;
+    let mut cursor: Option<String> = None;
+    if min_block == 0 { return (by_tx, covered, false); }
+    for _ in 0..TX_WINDOW_MAX_PAGES {
+        let mut path = format!("/addresses/{addr}/token-transfers?type=ERC-20");
+        if let Some(c) = &cursor {
+            let q = cursor_to_query(c);
+            if !q.is_empty() { path.push('&'); path.push_str(&q); }
+        }
+        let Ok(v) = blockscout_get(state, &path).await else { break };
+        let items = v.get("items").and_then(|i| i.as_array()).cloned().unwrap_or_default();
+        for it in &items {
+            if let Some(r) = parse_transfer_item(it) {
+                if r.block_number > 0 { covered = covered.min(r.block_number); }
+                by_tx.entry(r.tx_hash.clone()).or_default().push(r);
+            }
+        }
+        if items.len() < TX_PAGE_CAP { return (by_tx, covered, true); }
+        if covered <= min_block { return (by_tx, covered, true); }
+        cursor = v.get("next_page_params").filter(|n| !n.is_null()).and_then(encode_cursor);
+        if cursor.is_none() { return (by_tx, covered, true); }
+    }
+    (by_tx, covered, false)
+}
+
+fn other_side_from(list: &[RawTransfer], wallet: &str, hex_inflow: bool) -> Option<OtherSide> {
+    let mut best: Option<OtherSide> = None;
+    for r in list {
+        if r.token_addr == HEX_CONTRACT { continue; }
+        let involved = if hex_inflow { r.from == wallet } else { r.to == wallet };
+        if !involved || r.amount <= 0.0 { continue; }
+        if best.as_ref().map(|b| r.amount > b.amount).unwrap_or(true) {
+            best = Some(OtherSide { token: r.token.clone(), amount: r.amount });
+        }
+    }
+    best
+}
+
+/// Fallback only for transactions the window didn't cover.
 async fn fetch_tx_other_side(state: &AppState, tx_hash: &str, wallet: &str, hex_inflow: bool)
     -> Option<OtherSide>
 {
     let v = blockscout_get(state, &format!("/transactions/{tx_hash}/token-transfers?type=ERC-20"))
         .await.ok()?;
     let items = v.get("items")?.as_array()?;
-    let mut best: Option<OtherSide> = None;
-    for it in items {
-        let Some(r) = parse_transfer_item(it) else { continue };
-        if r.token_addr == HEX_CONTRACT { continue; }
-        let involved = if hex_inflow { r.from == wallet } else { r.to == wallet };
-        if !involved || r.amount <= 0.0 { continue; }
-        if best.as_ref().map(|b| r.amount > b.amount).unwrap_or(true) {
-            best = Some(OtherSide { token: r.token, amount: r.amount });
-        }
-    }
-    best
+    let list: Vec<RawTransfer> = items.iter().filter_map(parse_transfer_item).collect();
+    other_side_from(&list, wallet, hex_inflow)
 }
 
 async fn fetch_receipt_gas(state: &AppState, hashes: &[String]) -> HashMap<String, (u64, f64)> {
@@ -1460,7 +1535,7 @@ async fn build_wallet_transactions(state: &Arc<AppState>, addr: &str, cursor: Op
     let pls_usd = pls_price_cached(state).await;
 
     #[derive(Default)]
-    struct Agg { ts: u64, hex_in: f64, hex_out: f64 }
+    struct Agg { ts: u64, block: u64, hex_in: f64, hex_out: f64, needs_detail: bool }
 
     let mut order: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -1468,8 +1543,16 @@ async fn build_wallet_transactions(state: &Arc<AppState>, addr: &str, cursor: Op
     for t in &transfers {
         let e = by_tx.entry(t.tx_hash.clone()).or_default();
         if e.ts == 0 { e.ts = t.ts; }
-        if t.to == addr { e.hex_in += t.amount; }
-        else if t.from == addr { e.hex_out += t.amount; }
+        e.block = e.block.max(t.block_number);
+        let counterparty = if t.to == addr {
+            e.hex_in += t.amount; &t.from
+        } else if t.from == addr {
+            e.hex_out += t.amount; &t.to
+        } else { continue };
+        // Tier 1: stake ends / burns / mints need no counterparty lookup at all
+        if counterparty != addr && counterparty != HEX_CONTRACT && !is_burn_address(counterparty) {
+            e.needs_detail = true;
+        }
         if seen.insert(t.tx_hash.clone()) { order.push(t.tx_hash.clone()); }
     }
     order.truncate(TX_PAGE_CAP);
@@ -1483,27 +1566,44 @@ async fn build_wallet_transactions(state: &Arc<AppState>, addr: &str, cursor: Op
     let nets: Vec<f64> = order.iter()
         .map(|h| { let a = &by_tx[h]; a.hex_in - a.hex_out }).collect();
 
-    let jobs: Vec<(usize, String, f64)> = order
-        .iter()
-        .enumerate()
-        .map(|(i, h)| (i, h.clone(), nets[i]))
-        .collect();
+    // Tier 2: one windowed scan resolves most counterparties locally
+    let min_block = order.iter().map(|h| by_tx[h].block).filter(|b| *b > 0).min().unwrap_or(0);
+    let (window, covered, exhausted) = fetch_transfer_window(state, addr, min_block).await;
 
-    let (gas, others) = tokio::join!(
+    let mut others: Vec<Option<OtherSide>> = vec![None; order.len()];
+    let mut fixed: Vec<Option<&'static str>> = vec![None; order.len()];
+    let mut jobs: Vec<(usize, String, f64)> = Vec::new();
+    for (i, h) in order.iter().enumerate() {
+        let agg = &by_tx[h];
+        if nets[i] == 0.0 { continue; }
+        if !agg.needs_detail {
+            fixed[i] = Some(if nets[i] > 0.0 { "received" } else { "sent" });
+            continue;
+        }
+        // Trust the window only strictly above its boundary (a tx at the edge
+        // may have its transfers split across pages)
+        if exhausted || agg.block > covered {
+            others[i] = window.get(h).and_then(|l| other_side_from(l, addr, nets[i] >= 0.0));
+        } else {
+            jobs.push((i, h.clone(), nets[i])); // Tier 3: rare fallback
+        }
+    }
+
+    let (gas, fallback) = tokio::join!(
         fetch_receipt_gas(state, &order),
         async {
-            let mut out: Vec<Option<OtherSide>> = vec![None; jobs.len()];
-            let futs: Vec<_> = jobs
-                .into_iter()
+            let mut out: Vec<(usize, Option<OtherSide>)> = Vec::new();
+            let futs: Vec<_> = jobs.into_iter()
                 .map(|(i, hash, net)| {
                     async move { (i, fetch_tx_other_side(state, &hash, addr, net >= 0.0).await) }
                 })
                 .collect();
             let mut st = stream::iter(futs).buffer_unordered(TX_DETAIL_CONCURRENCY);
-            while let Some((i, o)) = st.next().await { out[i] = o; }
+            while let Some(r) = st.next().await { out.push(r); }
             out
         }
     );
+    for (i, o) in fallback { others[i] = o; }
 
     let entries = state.hex_json.read().await.clone();
     let fallback_price = state.live_data.read().await.price_pulsechain;
@@ -1512,12 +1612,15 @@ async fn build_wallet_transactions(state: &Arc<AppState>, addr: &str, cursor: Op
         let agg = &by_tx[h];
         let net = nets[i];
         if net == 0.0 || !net.is_finite() { continue; }
-        let other = others.get(i).and_then(|o| o.clone());
-        let kind = match (net > 0.0, other.is_some()) {
-            (true, true) => "buy",
-            (true, false) => "received",
-            (false, true) => "sell",
-            (false, false) => "sent",
+        let other = others[i].clone();
+        let kind = match fixed[i] {
+            Some(k) => k,
+            None => match (net > 0.0, other.is_some()) {
+                (true, true) => "buy",
+                (true, false) => "received",
+                (false, true) => "sell",
+                (false, false) => "sent",
+            },
         };
         let price = { let p = hex_price_on_day(&entries, agg.ts); if p > 0.0 { p } else { fallback_price } };
         let (gas_used, gas_price_wei) = gas.get(h).copied().unwrap_or((0, 0.0));
@@ -1540,6 +1643,94 @@ async fn build_wallet_transactions(state: &Arc<AppState>, addr: &str, cursor: Op
     Ok(resp)
 }
 
+// ---------- RAM cache + background updater ----------
+
+async fn tx_cache_get(state: &AppState, addr: &str, cursor: &Option<String>) -> Option<Arc<WalletTxResponse>> {
+    state.tx_history_cache.read().await.get(addr).and_then(|p| p.get(cursor)).cloned()
+}
+
+async fn store_tx_page(state: &AppState, addr: &str, cursor: Option<String>, resp: Arc<WalletTxResponse>) {
+    let mut cache = state.tx_history_cache.write().await;
+    let entry = cache.entry(addr.to_string()).or_default();
+    if cursor.is_none() {
+        entry.clear(); // new refresh cycle: drop stale deep pages
+    } else if entry.len() >= TX_MAX_DEPTH_PAGES {
+        entry.retain(|k, _| k.is_none());
+    }
+    entry.insert(cursor, resp);
+}
+
+async fn prune_tx_cache(state: &AppState, keep: &[String]) {
+    let keep: HashSet<&str> = keep.iter().map(|s| s.as_str()).collect();
+    state.tx_history_cache.write().await.retain(|a, _| keep.contains(a.as_str()));
+}
+
+async fn refresh_tx_histories(state: &Arc<AppState>, addrs: &[String], only_missing: bool) {
+    let mut fetched = false;
+    let mut last_error = String::new();
+    for addr in addrs {
+        if state.shutdown.is_cancelled() { return; }
+        if only_missing && tx_cache_get(state, addr, &None).await.is_some() { continue; }
+        {
+            // Bug fix #6: dedupe against handler-spawned fetches
+            let mut inflight = state.tx_history_inflight.lock().await;
+            if !inflight.insert(addr.clone()) { continue; }
+        }
+        if fetched {
+            tokio::select! {
+                _ = state.shutdown.cancelled() => { state.tx_history_inflight.lock().await.remove(addr); return; }
+                _ = tokio::time::sleep(Duration::from_secs(TX_WALLET_GAP_SECS)) => {}
+            }
+        }
+        fetched = true;
+        let res = build_wallet_transactions(state, addr, None).await;
+        state.tx_history_inflight.lock().await.remove(addr);
+        match res {
+            Ok(resp) => {
+                store_tx_page(state, addr, None, Arc::new(resp)).await;
+                info!("tx history refreshed for {addr}");
+            }
+            Err(e) => { last_error = format!("{addr}: {e}"); warn!("tx history for {addr}: {e}"); }
+        }
+    }
+    if fetched {
+        let mut s = state.status.write().await;
+        s.last_tx_refresh = unix_now();
+        s.last_tx_error = last_error;
+    }
+}
+
+async fn tx_history_updater(state: Arc<AppState>) {
+    let mut rx = state.config_tx.subscribe();
+    let mut current = parse_addresses(&state.config.read().await.wallet_addresses);
+    // Bug fix #5: absolute due time — config events can't starve the hourly refresh
+    let mut next_due = tokio::time::Instant::now();
+    if !current.is_empty() {
+        refresh_tx_histories(&state, &current, false).await;
+        next_due = tokio::time::Instant::now() + Duration::from_secs(TX_REFRESH_SECS);
+    }
+    loop {
+        tokio::select! {
+            _ = state.shutdown.cancelled() => break,
+            _ = tokio::time::sleep_until(next_due) => {}
+            r = rx.recv() => { if r.is_err() { continue; } }
+        }
+        if state.shutdown.is_cancelled() { break; }
+        let addrs = parse_addresses(&state.config.read().await.wallet_addresses);
+        prune_tx_cache(&state, &addrs).await;
+        if addrs != current {
+            current = addrs.clone();
+            if !addrs.is_empty() { refresh_tx_histories(&state, &addrs, true).await; }
+        }
+        if tokio::time::Instant::now() >= next_due {
+            if !current.is_empty() { refresh_tx_histories(&state, &current, false).await; }
+            next_due = tokio::time::Instant::now() + Duration::from_secs(TX_REFRESH_SECS);
+        }
+    }
+}
+
+// ---------- Handler: RAM-only for page 1, lazy+cached deep pages ----------
+
 #[derive(Deserialize)]
 struct WalletTxQuery { address: String, cursor: Option<String> }
 
@@ -1553,11 +1744,9 @@ async fn handle_wallet_transactions(State(state): State<Arc<AppState>>, Query(q)
             return (StatusCode::BAD_REQUEST, "address is not in the configured wallet list").into_response();
         }
     }
-
     if let Some(cached) = tx_cache_get(&state, &addr, &q.cursor).await {
         return Json(cached).into_response();
     }
-
     if q.cursor.is_none() {
         let mut inflight = state.tx_history_inflight.lock().await;
         if inflight.insert(addr.clone()) {
@@ -1565,7 +1754,7 @@ async fn handle_wallet_transactions(State(state): State<Arc<AppState>>, Query(q)
             let a = addr.clone();
             tokio::spawn(async move {
                 match build_wallet_transactions(&st, &a, None).await {
-                    Ok(resp) => store_tx_page(&st, &a, None, resp).await,
+                    Ok(resp) => store_tx_page(&st, &a, None, Arc::new(resp)).await,
                     Err(e) => warn!("tx history for {a}: {e}"),
                 }
                 st.tx_history_inflight.lock().await.remove(&a);
@@ -1574,12 +1763,11 @@ async fn handle_wallet_transactions(State(state): State<Arc<AppState>>, Query(q)
         return (StatusCode::SERVICE_UNAVAILABLE,
             "transaction history is being prepared, please try again in a few seconds").into_response();
     }
-
     match build_wallet_transactions(&state, &addr, q.cursor.as_deref()).await {
         Ok(resp) => {
-            let out = resp.clone();
-            store_tx_page(&state, &addr, q.cursor.clone(), resp).await;
-            Json(out).into_response()
+            let arc = Arc::new(resp);
+            store_tx_page(&state, &addr, q.cursor.clone(), arc.clone()).await;
+            Json(arc).into_response()
         }
         Err(e) => {
             warn!("wallet transactions for {addr}: {e}");
@@ -1587,88 +1775,6 @@ async fn handle_wallet_transactions(State(state): State<Arc<AppState>>, Query(q)
         }
     }
 }
-
-async fn tx_cache_get(state: &AppState, addr: &str, cursor: &Option<String>) -> Option<WalletTxResponse> {
-    state.tx_history_cache.read().await
-        .get(addr).and_then(|pages| pages.get(cursor)).cloned()
-}
-
-async fn store_tx_page(state: &AppState, addr: &str, cursor: Option<String>, resp: WalletTxResponse) {
-    let mut cache = state.tx_history_cache.write().await;
-    let entry = cache.entry(addr.to_string()).or_default();
-    if cursor.is_none() {
-        entry.clear();
-    } else if entry.len() >= TX_MAX_DEPTH_PAGES {
-        entry.retain(|k, _| k.is_none());
-    }
-    entry.insert(cursor, resp);
-}
-
-async fn prune_tx_cache(state: &AppState, keep: &[String]) {
-    let keep: HashSet<&str> = keep.iter().map(|s| s.as_str()).collect();
-    state.tx_history_cache.write().await.retain(|addr, _| keep.contains(addr.as_str()));
-}
-
-async fn refresh_tx_histories(state: &Arc<AppState>, addrs: &[String], only_missing: bool) {
-    let mut fetched = false;
-    let mut last_error = String::new();
-    for addr in addrs {
-        if state.shutdown.is_cancelled() { return; }
-        if only_missing && tx_cache_get(state, addr, &None).await.is_some() { continue; }
-        if fetched {
-            tokio::select! {
-                _ = state.shutdown.cancelled() => return,
-                _ = tokio::time::sleep(Duration::from_secs(TX_WALLET_GAP_SECS)) => {}
-            }
-        }
-        fetched = true;
-        match build_wallet_transactions(state, addr, None).await {
-            Ok(resp) => {
-                store_tx_page(state, addr, None, resp).await;
-                info!("tx history refreshed for {addr}");
-            }
-            Err(e) => {
-                last_error = format!("{addr}: {e}");
-                warn!("tx history for {addr}: {e}");
-            }
-        }
-    }
-    if fetched {
-        let mut s = state.status.write().await;
-        s.last_tx_refresh = unix_now();
-        s.last_tx_error = last_error;
-    }
-}
-
-async fn tx_history_updater(state: Arc<AppState>) {
-    let mut rx = state.config_tx.subscribe();
-    let mut current = parse_addresses(&state.config.read().await.wallet_addresses);
-    if !current.is_empty() {
-        refresh_tx_histories(&state, &current, false).await;
-    }
-
-    loop {
-        let wake = tokio::select! {
-            _ = state.shutdown.cancelled() => break,
-            _ = tokio::time::sleep(Duration::from_secs(TX_REFRESH_SECS)) => "timer",
-            r = rx.recv() => { if r.is_err() { continue; } "config" }
-        };
-        if state.shutdown.is_cancelled() { break; }
-
-        let addrs = parse_addresses(&state.config.read().await.wallet_addresses);
-        prune_tx_cache(&state, &addrs).await;
-        if addrs.is_empty() { current = addrs; continue; }
-
-        match wake {
-            "timer" => refresh_tx_histories(&state, &addrs, false).await,
-            _ => {
-                if addrs != current { refresh_tx_histories(&state, &addrs, true).await; }
-            }
-        }
-        current = addrs;
-    }
-}
-
 // ============================================================
 // BACKGROUND TASKS
 // ============================================================
