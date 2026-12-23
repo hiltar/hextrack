@@ -862,6 +862,8 @@ function initTransactionHistory() {
   const usdFine = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 6 });
   const num = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
   const KIND_LABEL = { buy: "Buy", sell: "Sell", received: "Received", sent: "Sent" };
+  let reqGen = 0, warmRetries = 0;
+  const seenHashes = new Set();
 
   const esc = s => String(s).replace(/[&<>"']/g, c => (
     { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -921,7 +923,8 @@ function initTransactionHistory() {
   }
 
   async function selectAddress(addr, cursor) {
-    if (loading) return;
+    const gen = ++reqGen;
+    if (!cursor) { seenHashes.clear(); warmRetries = 0; }
     currentAddress = addr;
     showView("list");
     currentAddrEl.textContent = addr;
@@ -938,17 +941,19 @@ function initTransactionHistory() {
       const qs = new URLSearchParams({ address: addr });
       if (cursor) qs.set("cursor", cursor);
       const res = await fetch(`/api/wallet-transactions?${qs}`);
+      if (gen !== reqGen || !modal.open) return;           // stale response / closed modal
       if (res.status === 503 && !cursor) {
-        const note = document.createElement("div");
-        note.className = "empty-msg";
-        note.textContent = "History is being prepared… retrying automatically.";
-        txList.innerHTML = ""; txList.appendChild(note);
+        if (warmRetries >= 5) throw new Error("history is still being prepared — try again shortly");
+        warmRetries++;
+        txList.innerHTML = `<div class="empty-msg">History is being prepared… retrying automatically.</div>`;
         loading = false;
-        setTimeout(() => selectAddress(addr, null), 4000);
+        setTimeout(() => { if (modal.open && gen === reqGen) selectAddress(addr, null); }, 4000);
         return;
       }
       if (!res.ok) throw new Error((await res.text()).trim() || `HTTP ${res.status}`);
       const data = await res.json();
+      if (gen !== reqGen || !modal.open) return;
+      warmRetries = 0;
 
       plsPriceEl.textContent = data.pls_price_usd > 0 ? `PLS ${usdFine.format(data.pls_price_usd)}` : "";
       nextCursor = data.next_cursor || null;
@@ -957,10 +962,15 @@ function initTransactionHistory() {
         txList.innerHTML = `<div class="empty-msg">No HEX transactions found for this wallet.</div>`;
       }
       const frag = document.createDocumentFragment();
-      for (const tx of data.transactions) frag.appendChild(renderTx(tx));
+      for (const tx of data.transactions) {
+        if (seenHashes.has(tx.tx_hash)) continue;
+        seenHashes.add(tx.tx_hash);
+        frag.appendChild(renderTx(tx));
+      }
       txList.appendChild(frag);
       loadMoreBtn.hidden = !nextCursor;
     } catch (err) {
+      if (gen !== reqGen) return;
       nextCursor = null; loadMoreBtn.hidden = true;
       const msg = document.createElement("div");
       msg.className = "empty-msg";
@@ -968,6 +978,7 @@ function initTransactionHistory() {
       if (!cursor) txList.innerHTML = ""; 
       txList.appendChild(msg);
     } finally {
+      if (gen !== reqGen) return;
       loading = false; loadMoreBtn.disabled = false;
       loadMoreBtn.textContent = "Load older transactions";
     }
@@ -1002,8 +1013,8 @@ function initTransactionHistory() {
       </div>
       <div class="tx-row-meta">
         <span>${gasBits}</span>
-        <a href="https://scan.pulsechain.com/tx/${tx.tx_hash}" target="_blank"
-           rel="noopener noreferrer">${tx.tx_hash.slice(0, 10)}…${tx.tx_hash.slice(-6)}</a>
+        <a href="https://scan.pulsechain.com/tx/${esc(tx.tx_hash)}" target="_blank" 
+           rel="noopener noreferrer">${esc(tx.tx_hash.slice(0, 10))}…${esc(tx.tx_hash.slice(-6))}</a>
       </div>`;
     return el;
   }
