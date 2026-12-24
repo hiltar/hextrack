@@ -71,24 +71,51 @@
       <div class="htl-panel">
 
         <div class="htl-sigil" style="--i:0" aria-hidden="true">
-          <svg viewBox="0 0 120 120" role="presentation">
-            <defs>
-              <linearGradient id="htl-grad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#7ff0ff"/>
-                <stop offset=".45" stop-color="#00b7eb"/>
-                <stop offset=".75" stop-color="#7c3aed"/>
-                <stop offset="1" stop-color="#ff2d9b"/>
-              </linearGradient>
-            </defs>
-            <polygon class="htl-hex-outer" points="60,6 106,33 106,87 60,114 14,87 14,33"
-                     fill="none" stroke="url(#htl-grad)" stroke-width="2.4" stroke-linejoin="round"/>
-            <polygon class="htl-hex-mid" points="60,21 93,40.5 93,79.5 60,99 27,79.5 27,40.5"
-                     fill="none" stroke="#00b7eb" stroke-width="1" opacity=".45"/>
-            <polygon class="htl-hex-core" points="60,37 80,48.5 80,71.5 60,83 40,71.5 40,48.5"
-                     fill="url(#htl-grad)"/>
-            <g class="htl-orbit"><circle cx="60" cy="6" r="3.6" fill="#ffb020"/></g>
-          </svg>
-        </div>
+        <svg class="htl-logo" viewBox="0 0 200 200" role="presentation" focusable="false">  
+        <defs>
+          <path id="htl-hx" d="M92,-13.9 Q100,0 92,13.9 L58,72.7 Q50,86.6 34,86.6 L-34,86.6 Q-50,86.6 -58,72.7 L-92,13.9 Q-100,0 -92,-13.9 L-58,-72.7 Q-50,-86.6 -34,-86.6 L34,-86.6 Q50,-86.6 58,-72.7 Z"/>
+          <linearGradient id="htl-logo-g1" gradientUnits="userSpaceOnUse" x1="10" y1="110" x2="194" y2="52">
+            <stop offset="0" stop-color="#1e2f7a"/>
+            <stop offset=".45" stop-color="#33287f"/>
+            <stop offset=".78" stop-color="#6d21a4"/>
+            <stop offset="1" stop-color="#9c2fc0"/>
+          </linearGradient>
+          <linearGradient id="htl-logo-g2" gradientUnits="userSpaceOnUse" x1="30" y1="100" x2="158" y2="150">
+            <stop offset="0" stop-color="#111a45"/>
+            <stop offset=".6" stop-color="#1e2058"/>
+            <stop offset="1" stop-color="#372570"/>
+          </linearGradient>
+          <linearGradient id="htl-logo-g3" gradientUnits="userSpaceOnUse" x1="50" y1="120" x2="118" y2="176">
+            <stop offset="0" stop-color="#070b20"/>
+            <stop offset="1" stop-color="#0d1434"/>
+          </linearGradient>
+          <linearGradient id="htl-logo-sheen-g" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+            <stop offset=".5" stop-color="#ffffff" stop-opacity=".26"/>
+            <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+          </linearGradient>
+          <clipPath id="htl-logo-clip">
+            <use href="#htl-hx" transform="translate(100,96) scale(0.92)"/>
+          </clipPath>
+          <mask id="htl-logo-gaps" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">
+            <rect width="200" height="200" fill="#ffffff"/>
+            <path d="M60,175.7 L33.1,129.2 Q28,120.3 33.1,111.4 L54.9,73.8 Q60,64.9 70.2,64.9 L113.8,64.9 Q124,64.9 129.1,73.8 L150.9,111.4 Q156,120.3 150.9,129.2 L124,175.7"
+                  fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M64.5,175.7 L49,148.8 Q46,143.7 49,138.6 L61.5,116.8 Q64.5,111.7 70.4,111.7 L95.6,111.7 Q101.5,111.7 104.5,116.8 L117,138.6 Q120,143.7 117,148.8 L101.5,175.7"
+                  fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+          </mask>
+        </defs>
+        <g class="htl-logo-mark" mask="url(#htl-logo-gaps)">
+          <use href="#htl-hx" transform="translate(100,96) scale(0.92)" fill="url(#htl-logo-g1)"/>
+          <use href="#htl-hx" transform="translate(92,120.3) scale(0.64)" fill="url(#htl-logo-g2)"/>
+          <use href="#htl-hx" transform="translate(83,143.7) scale(0.37)" fill="url(#htl-logo-g3)"/>
+          <use href="#htl-hx" transform="translate(100,96) scale(0.92)" fill="none" stroke="rgba(158,190,255,0.16)" stroke-width="1.2"/>
+          <g clip-path="url(#htl-logo-clip)">
+            <rect class="htl-logo-sheen" x="-90" y="-30" width="70" height="260" fill="url(#htl-logo-sheen-g)"/>
+          </g>
+        </g>
+      </svg>
+    </div>
 
         <p class="htl-eyebrow" style="--i:1">
           <span class="htl-dot"></span>PULSECHAIN
