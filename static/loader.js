@@ -83,35 +83,20 @@
       if (el.sr) el.sr.textContent = txt;
     }
 
-    let hintKey = '';
-    function setHint(key, html) {
-      if (key === hintKey) return;
-      hintKey = key;
-      if (el.hint) el.hint.innerHTML = html;
-    }
-
     log('boot', 'ok', 'hextrack boot sequence engaged · pulsechain indexer');
     log('link', 'run', 'opening telemetry channel /api/status …');
 
+    /* ---------- progress model ----------
+       hist credit comes ONLY from live backfill telemetry or a
+       confirmed finished catch-up. Partial on-disk history never
+       counts as completion, and there is no wall-clock deadline. */
     const W = { rpc: 8, cfg: 7, live: 10, hist: 70, render: 5 };
     let target = 0, shown = 0, textAcc = 0;
     let done = false, exiting = false, exited = false, exitReason = 'auto';
-    let fails = 0, stable = 0, pollTimer = 0;
-    let seenRunning = false, lastRunning = false, lastDays = 0, lastRemaining = 0, lastCovered = true;
-    let startDay = 1256;
+    let fails = 0, pollTimer = 0, lastRunning = false, lastDays = 0;
+    let seenRunning = false, serverDone = false, heldFrac = 0, idle = 0, longNotice = false;
     let samples = [];
     let lastPs = '', lastHeadOp = '';
-
-    async function loadStartDay() {
-      try {
-        const r = await fetch('/api/config', { cache: 'no-store' });
-        if (!r.ok) return;
-        const c = await r.json();
-        const v = Number(c.historicalStartDay);
-        if (Number.isFinite(v) && v >= 1) startDay = Math.round(v);
-      } catch (e) {}
-    }
-    loadStartDay();
 
     function hostOf(u) { return String(u || '').replace(/^https?:\/\//, '').replace(/\/$/, ''); }
 
@@ -124,25 +109,17 @@
       const cache = Array.isArray(window.HEXJSON_CACHE) ? window.HEXJSON_CACHE.length : 0;
       const liveOk = Number(s.last_live_fetch) > 0;
       const active = (s.rpc || []).find(r => r.active) || null;
-      const today = Number(s.hex_day_today) || 0;
-      const lastFinal = Math.max(0, today - 1);
-      const expected = Math.max(0, lastFinal - startDay + 1);
-      const remaining = Math.max(0, expected - days);
-      // Tolerate the single-day lag before the 01:00 UTC catch-up runs.
-      const covered = expected === 0 ? days > 0 : days >= expected - 1;
-
-      if (running) seenRunning = true;
-      const passFinished = seenRunning && !running;
       lastRunning = running;
       lastDays = days;
-      lastRemaining = remaining;
-      lastCovered = covered;
       if (done) return;
+
+      if (running) { seenRunning = true; idle = 0; } else { idle++; }
+      if (Number(s.last_daily_record) > 0) serverDone = true;
 
       if (root.dataset.state === 'error') {
         root.dataset.state = 'boot';
         if (el.retry) el.retry.hidden = true;
-        setHint('default', HINT_DEFAULT);
+        if (el.hint) el.hint.innerHTML = HINT_DEFAULT;
         log('net', 'ok', 'telemetry channel restored');
       }
 
@@ -152,25 +129,23 @@
       if (el.wallets) el.wallets.textContent = nf(s.wallet_addresses);
       if (el.rpc) el.rpc.textContent = active ? `${nf(active.latency_ms)}ms` : '—';
 
-      const passFilled = running && total > 0 ? (dn / total) * expected : 0;
-      const frac = clamp(Math.max(days, passFilled) / Math.max(1, expected), 0, 1);
-      let p = W.rpc + W.cfg;
-      if (liveOk) p += W.live;
-      p += W.hist * frac;
-      if (cache > 0) p += W.render;
-      target = Math.max(target, p);
+      let frac;
+      if (running && total > 0) { frac = clamp(dn / total, 0, 1); heldFrac = frac; }
+      else if (serverDone) frac = 1;
+      else frac = heldFrac; /* boot window: hold, don't assume completion */
+      target = W.rpc + W.cfg + (liveOk ? W.live : 0) + W.hist * frac + (cache > 0 ? W.render : 0);
 
       /* --- phase + counters --- */
       if (running) setPhase(bf.phase === 'payouts' ? 'BACKFILL · DAILY PAYOUTS' : 'BACKFILL · PRICE + T-SHARE');
-      else if (!cache) setPhase('STREAMING HISTORY');
-      else if (!covered) setPhase('SYNC INCOMPLETE · AWAITING RETRY');
       else if (!liveOk) setPhase('FETCHING LIVE FEED');
+      else if (!cache) setPhase('STREAMING HISTORY');
+      else if (!serverDone) setPhase('CONFIRMING INDEX STATE');
       else setPhase('ARMING CHARTS');
 
       if (el.count) {
         el.count.textContent = running && total > 0
-          ? `${nf(dn)} / ${nf(total)} this pass · ${nf(remaining)} left`
-          : `${nf(days)} / ${nf(expected)} days`;
+          ? `${nf(dn)} / ${nf(total)} days`
+          : `${nf(days)} days indexed`;
       }
 
       /* --- throughput + ETA from real backfill deltas --- */
@@ -190,17 +165,8 @@
         }
       } else {
         samples = [];
-        if (el.rate) el.rate.textContent = covered ? 'index current' : `${nf(remaining)} missing`;
-        if (el.eta) el.eta.textContent = covered ? 'ETA 0:00' : 'ETA —';
-      }
-
-      /* --- honest early-entry copy --- */
-      if (running && elapsed() > 15) {
-        setHint('run', `${nf(remaining)} days remaining — entering now keeps the sync running in the background · <kbd>Esc</kbd> to enter`);
-      } else if (!running && !covered && days > 0) {
-        setHint('stall', 'Sync paused after RPC errors · backend retries at 01:00 UTC · enter now or wait');
-      } else if (hintKey !== 'default') {
-        setHint('default', HINT_DEFAULT);
+        if (el.rate) el.rate.textContent = days > 0 ? (serverDone ? 'index current' : 'verifying') : '';
+        if (el.eta) el.eta.textContent = serverDone ? 'ETA 0:00' : 'ETA --:--';
       }
 
       /* --- console lines, all from live telemetry --- */
@@ -212,18 +178,18 @@
 
       if (liveOk) {
         const px = (document.getElementById('price') || {}).textContent || '';
-        log('live', 'ok', `live feed locked${px && px !== '$0.00000' ? ' · ' + px : ''} · day ${nf(today)}`);
+        log('live', 'ok', `live feed locked${px && px !== '$0.00000' ? ' · ' + px : ''} · day ${nf(s.hex_day_today)}`);
       } else {
         log('live', 'run', 'live feed · contacting reserves + globals …');
       }
 
       if (running) {
         const label = bf.phase === 'payouts' ? 'payout backfill' : 'market backfill';
-        log('bf', 'run', `${label} ${nf(dn)}/${nf(total)} · ${nf(remaining)} days left overall`);
-      } else if (days > 0 && covered) {
+        log('bf', 'run', `${label} ${nf(dn)}/${nf(total)} · ${(frac * 100).toFixed(1)}% · ${nf(Math.max(0, total - dn))} days remaining`);
+      } else if (serverDone && days > 0) {
         log('bf', 'ok', `history settled · ${nf(days)} days · day ${nf(s.hexjson_first_day)} → ${nf(s.hexjson_last_day)}`);
       } else if (days > 0) {
-        log('gap', 'wait', `coverage ${nf(days)}/${nf(expected)} · ${nf(remaining)} days missing`);
+        log('bf', 'wait', `partial history on disk · ${nf(days)} days · awaiting indexer verdict`);
       }
 
       if (cache > 0) log('render', 'ok', `client history cached · ${nf(cache)} records · charts armed`);
@@ -231,11 +197,13 @@
       if (String(s.last_tx_error || '').length) log('tx', 'wait', 'tx history: ' + s.last_tx_error);
       else if (Number(s.tx_history_wallets) > 0) log('tx', 'ok', `tx history warm · ${nf(s.tx_history_wallets)} wallets`);
 
-      /* --- readiness: never while running, never with missing coverage --- */
-      const idle = !running && days > 0 && cache > 0;
-      stable = idle ? stable + 1 : 0;
-      const settled = idle && covered && (passFinished ? stable >= 2 : stable >= 6);
+      /* --- readiness: a finished catch-up, or a verifiably idle indexer.
+             Fresh servers get a longer idle window so the pre-backfill
+             boot gap can never be mistaken for completion. --- */
+      const idleNeed = serverDone ? 3 : ((Number(s.uptime_secs) || 0) < 30 ? 12 : 6);
+      const settled = !running && days > 0 && cache > 0 && idle >= idleNeed;
       if (!done && settled && elapsed() > 2.4) complete('auto');
+      if (!done && cache > 0 && fails >= 6 && elapsed() > 12) complete('auto');
     }
 
     function setError() {
@@ -244,7 +212,7 @@
       if (el.retry) el.retry.hidden = false;
       setPhase('BACKEND UNREACHABLE');
       log('net', 'err', 'telemetry channel lost — the indexer is not answering');
-      setHint('err', 'Check the hextrack process, then retry — or enter the dashboard anyway.');
+      if (el.hint) el.hint.textContent = 'Check the hextrack process, then retry — or enter the dashboard anyway.';
     }
 
     async function poll() {
@@ -311,12 +279,8 @@
       });
       root.remove();
 
-      if (exitReason === 'skip' && typeof window.showNotification === 'function') {
-        if (lastRunning) {
-          window.showNotification(`History sync continues in the background — ${nf(lastRemaining)} days left`, 'info');
-        } else if (!lastCovered) {
-          window.showNotification(`History incomplete — ${nf(lastRemaining)} days missing`, 'info');
-        }
+      if (exitReason === 'skip' && lastRunning && typeof window.showNotification === 'function') {
+        window.showNotification('History sync continues in the background', 'info');
       }
       const focusTarget = document.querySelector('.tab-btn.active') || document.querySelector('.tab-btn');
       if (focusTarget && focusTarget.focus) { try { focusTarget.focus({ preventScroll: true }); } catch (e) {} }
@@ -332,9 +296,8 @@
       fails = 0;
       root.dataset.state = 'boot';
       el.retry.hidden = true;
-      setHint('default', HINT_DEFAULT);
+      if (el.hint) el.hint.innerHTML = HINT_DEFAULT;
       log('net', 'run', 'retrying telemetry channel …');
-      loadStartDay();
       clearTimeout(pollTimer);
       poll();
     });
@@ -525,6 +488,11 @@
         if (el.pct) el.pct.textContent = pct.toFixed(1);
         if (el.bar) el.bar.setAttribute('aria-valuenow', String(Math.round(pct)));
         if (!lastRunning && lastDays === 0 && el.rate) el.rate.textContent = 'elapsed ' + mmss(elapsed());
+      }
+      if (!done && seenRunning && !longNotice && elapsed() > 45) {
+        longNotice = true;
+        if (el.hint) el.hint.textContent = 'Large backfill in progress — enter now and it keeps syncing in the background.';
+        log('slow', 'run', 'backfill is large · the dashboard is safe to enter at any time');
       }
       if (done && shown >= 99.6) beginExit();
     }
