@@ -116,20 +116,25 @@ html.htl-lock, body.htl-lock { overflow: hidden !important; }
   50% { transform: translate(9px, -12px); } 75% { transform: translate(-7px, -6px); }
   100% { transform: translate(0,0); }
 }
+/* Soft edge falloff only — never a hard band against the browser chrome. */
 .htl-vignette {
   position: absolute; inset: 0;
   background:
-    radial-gradient(ellipse at 50% 42%, transparent 34%, rgba(5, 6, 10, 0.62) 78%, rgba(5, 6, 10, 0.92) 100%),
-    linear-gradient(180deg, rgba(5, 6, 10, 0.55), transparent 22%, transparent 74%, rgba(5, 6, 10, 0.7));
+    radial-gradient(ellipse at 50% 44%, transparent 38%, rgba(5, 6, 10, 0.5) 80%, rgba(5, 6, 10, 0.82) 100%),
+    linear-gradient(180deg, rgba(5, 6, 10, 0.28), transparent 18%, transparent 78%, rgba(5, 6, 10, 0.55));
 }
 
-/* ============ Panel ============ */
+/* ============ Panel ============
+   The sigil halo overflows its box by ~52px at full size. The panel
+   scrolls on short viewports, so it must carry at least that much
+   inner headroom — overflow clips at the padding box, and this
+   padding keeps the glow inside it. No cut shade, no dead band. */
 .htl-panel {
   position: relative;
   z-index: 2;
   width: min(900px, 100%);
-  max-height: calc(100vh - 2rem);
-  max-height: calc(100dvh - 2rem);
+  max-height: 100%;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex;
@@ -137,7 +142,7 @@ html.htl-lock, body.htl-lock { overflow: hidden !important; }
   align-items: center;
   text-align: center;
   gap: clamp(0.55rem, 1.4vh, 0.95rem);
-  padding: 0.4rem clamp(0.2rem, 2vw, 1rem) 0.6rem;
+  padding: clamp(3.6rem, 8vh, 5rem) clamp(0.2rem, 2vw, 1rem) 1.2rem;
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 183, 235, 0.5) transparent;
 }
@@ -155,15 +160,16 @@ html.htl-lock, body.htl-lock { overflow: hidden !important; }
 }
 
 /* ---- Brand sigil (nested-hexagon mark) ---- */
-.htl-sigil { position: relative; line-height: 0; }
+.htl-sigil { position: relative; line-height: 0; overflow: visible; }
 .htl-sigil::before {
   content: "";
   position: absolute; inset: -36%;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(124, 58, 237, 0.34), rgba(0, 183, 235, 0.12) 46%, transparent 70%);
-  filter: blur(8px);
+  filter: blur(10px);
   animation: htl-halo 3.4s ease-in-out infinite;
   z-index: -1;
+  pointer-events: none;
 }
 @keyframes htl-halo { 0%,100% { opacity: 0.7; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.06); } }
 .htl-logo {
@@ -506,13 +512,14 @@ html.htl-lock, body.htl-lock { overflow: hidden !important; }
   .htl-hint { font-size: 0.6rem; }
 }
 @media (max-height: 680px) {
+  .htl-panel { padding-top: 2.2rem; }
   .htl-log { display: none; }
   .htl-sigil svg { width: 66px; }
   .htl-byline { display: none; }
 }
 @media (max-height: 480px) {
+  .htl-panel { padding-top: 1rem; gap: 0.35rem; }
   .htl-sigil, .htl-stats { display: none; }
-  .htl-panel { gap: 0.35rem; }
 }
 
 /* ---- Reduced motion ---- */
