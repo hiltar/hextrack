@@ -15,6 +15,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="/air-datepicker.css">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&display=swap">
+  <link rel="stylesheet" href="loader.css">
 
   <style>
     html { scrollbar-width: thin; scrollbar-color: var(--surface-strong) var(--bg); }
@@ -42,12 +46,101 @@
     }
   </style>
 
+  <script src="loader.js" defer></script>
   <script src="/chart.umd.min.js" defer></script>
   <script src="/lightweight-charts.standalone.production.js" defer></script>
   <script src="/air-datepicker.js" defer></script>
   <script src="/scripts.js" defer></script>
 </head>
 <body>
+  <!-- ===================== HEXTRACK BOOT LOADER ===================== -->
+  <div id="hextrack-loader" class="htl" data-state="boot" role="dialog" aria-modal="true"
+       aria-labelledby="htl-title" aria-describedby="htl-shout" tabindex="-1">
+
+    <div class="htl-bg" aria-hidden="true">
+      <div class="htl-aurora">
+            <span class="htl-blob b1"></span><span class="htl-blob b2"></span>
+            <span class="htl-blob b3"></span><span class="htl-blob b4"></span>
+      </div>
+     <canvas id="htl-canvas" class="htl-canvas"></canvas>
+    <div class="htl-scan"></div>
+    <div class="htl-grain"></div>
+    <div class="htl-vignette"></div>
+  </div>
+    
+      <div class="htl-panel">
+
+        <div class="htl-sigil" style="--i:0" aria-hidden="true">
+          <svg viewBox="0 0 120 120" role="presentation">
+            <defs>
+              <linearGradient id="htl-grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#7ff0ff"/>
+                <stop offset=".45" stop-color="#00b7eb"/>
+                <stop offset=".75" stop-color="#7c3aed"/>
+                <stop offset="1" stop-color="#ff2d9b"/>
+              </linearGradient>
+            </defs>
+            <polygon class="htl-hex-outer" points="60,6 106,33 106,87 60,114 14,87 14,33"
+                     fill="none" stroke="url(#htl-grad)" stroke-width="2.4" stroke-linejoin="round"/>
+            <polygon class="htl-hex-mid" points="60,21 93,40.5 93,79.5 60,99 27,79.5 27,40.5"
+                     fill="none" stroke="#00b7eb" stroke-width="1" opacity=".45"/>
+            <polygon class="htl-hex-core" points="60,37 80,48.5 80,71.5 60,83 40,71.5 40,48.5"
+                     fill="url(#htl-grad)"/>
+            <g class="htl-orbit"><circle cx="60" cy="6" r="3.6" fill="#ffb020"/></g>
+          </svg>
+        </div>
+
+        <p class="htl-eyebrow" style="--i:1">
+          <span class="htl-dot"></span>PULSECHAIN · HEX STAKING TERMINAL
+          <span class="htl-sep">/</span><span id="htl-build">v1.2.5</span>
+        </p>
+
+        <h1 id="htl-title" class="htl-title" style="--i:2"><span>HEXTRACK</span> <span>NOW LOADING</span></h1>
+
+        <p id="htl-shout" class="htl-shout" style="--i:3">SO SIT DOWN AN' SHADDAP!</p>
+        <p class="htl-byline" style="--i:4">— the management</p>
+
+        <section class="htl-progress" style="--i:5" aria-label="Loading progress">
+          <div class="htl-progress-head">
+            <span class="htl-phase" id="htl-phase">WAKING THE INDEXER</span>  
+            <span class="htl-pct"><span id="htl-pct">0.0</span><i>%</i></span>
+          </div>
+          <div class="htl-bar" id="htl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+               aria-valuenow="0" aria-label="HEX history sync progress">
+            <div class="htl-bar-fill" id="htl-fill" style="--p:0%"></div>
+            <div class="htl-bar-head" id="htl-head" style="--p:0%"></div>
+            <div class="htl-bar-notches"></div>
+            <div class="htl-bar-gloss"></div>
+          </div>
+          <div class="htl-meta">
+            <span id="htl-count">0 days indexed</span>
+            <span class="htl-meta-mid" id="htl-rate">warming</span>
+            <span id="htl-eta">ETA --:--</span>
+          </div>
+        </section>
+
+        <div class="htl-log" id="htl-log" style="--i:6" aria-hidden="true"></div>
+        <p class="htl-sr" id="htl-sr" role="status" aria-live="polite"></p>
+
+        <ul class="htl-stats" style="--i:7">
+          <li><b>Days</b><span id="htl-s-days">0</span></li>
+          <li><b>Stakes</b><span id="htl-s-miners">0</span></li>
+          <li><b>Wallets</b><span id="htl-s-wallets">0</span></li>
+          <li><b>RPC</b><span id="htl-s-rpc">—</span></li>
+        </ul>
+
+        <div class="htl-actions" style="--i:8">
+          <button type="button" class="htl-btn htl-btn-ghost" id="htl-skip">Enter dashboard <span>↵</span></button>
+          <button type="button" class="htl-btn htl-btn-solid" id="htl-retry" hidden>Retry connection</button>
+          <span class="htl-hint" id="htl-hint">Syncing continues in the background · press <kbd>Esc</kbd> to skip</span>
+        </div>
+
+      </div>
+
+    <div class="htl-wipe" aria-hidden="true"></div>
+  </div>
+  <noscript><style>#hextrack-loader{display:none !important}</style></noscript>
+<!-- =================== /HEXTRACK BOOT LOADER =================== -->
   <a class="skip-link" href="#main">Skip to content</a>
 
   <noscript>
