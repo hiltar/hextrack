@@ -1689,7 +1689,6 @@ async fn refresh_tx_histories(state: &Arc<AppState>, addrs: &[String], only_miss
         match res {
             Ok(resp) => {
                 store_tx_page(state, addr, None, Arc::new(resp)).await;
-                info!("tx history refreshed for {addr}");
             }
             Err(e) => { last_error = format!("{addr}: {e}"); warn!("tx history for {addr}: {e}"); }
         }
