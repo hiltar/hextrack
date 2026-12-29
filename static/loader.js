@@ -216,7 +216,7 @@
     }
 
     async function poll() {
-      if (exited || done) return;
+      if (exited || done || !root.isConnected) return;
       try {
         const r = await fetch('/api/status', { cache: 'no-store' });
         if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -262,6 +262,7 @@
       clearInterval(hiddenTimer);
       clearTimeout(pollTimer);
       clearTimeout(skipTimer);
+      clearTimeout(maxWaitTimer);
       clearTimeout(resizeTimer);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVis);
@@ -290,6 +291,7 @@
     /* ---------- interaction ---------- */
     function skip() { if (!done) complete('skip'); }
     const skipTimer = setTimeout(() => root.classList.add('htl-can-skip'), 2600);
+    const maxWaitTimer = setTimeout(() => { if (!done && root.isConnected) complete('timeout'); }, 5 * 60 * 1000);
 
     if (el.skip) el.skip.addEventListener('click', skip);
     if (el.retry) el.retry.addEventListener('click', () => {
@@ -350,7 +352,7 @@
       cv.style.height = H2 + 'px';
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 
-      const R = W2 < 640 ? 30 : 44;
+      const R = W2 < 640 ? 30 : W2 < 1200 ? 44 : 56;
       const w = Math.sqrt(3) * R, vs = R * 1.5;
       hexes = [];
       let row = 0;
@@ -498,6 +500,7 @@
     }
 
     function frame(now) {
+      if (!root.isConnected) return;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       step(dt);
@@ -509,7 +512,10 @@
     }
     raf = requestAnimationFrame(frame);
 
-    const hiddenTimer = setInterval(() => { if (document.hidden) step(0.4); }, 400);
+    const hiddenTimer = setInterval(() => {
+      if (!root.isConnected) { clearInterval(hiddenTimer); return; }
+      if (document.hidden) step(0.4);
+    }, 400);
     function onVis() { last = performance.now(); }
     document.addEventListener('visibilitychange', onVis);
 
