@@ -1003,9 +1003,10 @@ async fn catch_up_hexjson(state: &Arc<AppState>) -> bool {
             }
             Err(e) => { errors += 1; warn!("payout chunk failed: {e}"); if errors >= 5 { break; } }
         }
+        let prev_done = done;
         done += chunk.len();
         update_backfill(state, "payouts", total, done).await;
-        if done % BACKFILL_PUBLISH_INTERVAL < MAX_CALLS_PER_REQ {
+        if done / BACKFILL_PUBLISH_INTERVAL > prev_done / BACKFILL_PUBLISH_INTERVAL {
             publish_hexjson(state, by_day.values().cloned().collect()).await;
         }
     }
