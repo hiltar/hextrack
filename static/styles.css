@@ -1052,6 +1052,25 @@ textarea.form-input {
     height: 100% !important;
 }
 
+#historicalValueChart {
+    cursor: grab;
+    touch-action: pan-y;
+}
+
+#historicalValueChart.is-panning {
+    cursor: grabbing;
+}
+
+.portfolio-chart-actions {
+    align-items: center;
+}
+
+.portfolio-chart-status {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
 .history-stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));

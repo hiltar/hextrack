@@ -77,6 +77,8 @@ const S = {
   txMarkersFor: '',
   txMarkersLoading: false,
   txMarkersRetryAt: 0,
+  portfolioFullRange: null,
+  portfolioView: null,
   hexETag: LS.get('hexjson-etag') || ''
 };
 window.HEXJSON_CACHE = S.hexjson;
@@ -1182,6 +1184,126 @@ async function loadTxMarkers() {
   }
 }
 
+const PORTFOLIO_MIN_VISIBLE_DAYS = 1;
+
+function clampPortfolioView(view, full) {
+  const fullSpan = full.max - full.min;
+  const span = Math.min(fullSpan, Math.max(PORTFOLIO_MIN_VISIBLE_DAYS, view.max - view.min));
+  const min = Math.min(Math.max(view.min, full.min), full.max - span);
+  return { min, max: min + span };
+}
+
+function updatePortfolioZoomControls(view, full) {
+  const isFull = view.min === full.min && view.max === full.max;
+  const status = $('portfolio-zoom-status');
+  if (status) status.textContent = isFull ? 'Full history' : `Days ${Math.round(view.min)}–${Math.round(view.max)}`;
+
+  const zoomIn = $('portfolio-zoom-in');
+  const zoomOut = $('portfolio-zoom-out');
+  const reset = $('portfolio-zoom-reset');
+  if (zoomIn) zoomIn.disabled = full.max - full.min <= PORTFOLIO_MIN_VISIBLE_DAYS
+    || view.max - view.min <= PORTFOLIO_MIN_VISIBLE_DAYS;
+  if (zoomOut) zoomOut.disabled = isFull;
+  if (reset) reset.disabled = isFull;
+}
+
+function applyPortfolioView(view) {
+  const chart = S.charts.historicalValueChart;
+  const full = S.portfolioFullRange;
+  if (!chart || !full) return;
+  const clamped = clampPortfolioView(view, full);
+  S.portfolioView = clamped;
+  chart.options.scales.x.min = clamped.min;
+  chart.options.scales.x.max = clamped.max;
+  chart.update('none');
+  updatePortfolioZoomControls(clamped, full);
+}
+
+function resetPortfolioZoom() {
+  if (S.portfolioFullRange) applyPortfolioView(S.portfolioFullRange);
+}
+
+function zoomPortfolioChart(factor, anchorDay) {
+  const full = S.portfolioFullRange;
+  const current = S.portfolioView;
+  if (!full || !current || !Number.isFinite(factor) || factor <= 0) return;
+  const fullSpan = full.max - full.min;
+  if (fullSpan <= PORTFOLIO_MIN_VISIBLE_DAYS) return;
+
+  const currentSpan = current.max - current.min;
+  const targetSpan = Math.min(fullSpan, Math.max(PORTFOLIO_MIN_VISIBLE_DAYS, currentSpan * factor));
+  const anchor = Number.isFinite(anchorDay)
+    ? Math.min(Math.max(anchorDay, current.min), current.max)
+    : (current.min + current.max) / 2;
+  const anchorRatio = (anchor - current.min) / currentSpan;
+  let min = anchor - targetSpan * anchorRatio;
+  let max = min + targetSpan;
+  if (min < full.min) { min = full.min; max = min + targetSpan; }
+  if (max > full.max) { max = full.max; min = max - targetSpan; }
+  applyPortfolioView({ min, max });
+}
+
+function initPortfolioChartControls() {
+  const canvas = $('historicalValueChart');
+  if (!canvas || canvas.dataset.portfolioZoomBound) return;
+  canvas.dataset.portfolioZoomBound = 'true';
+  let drag = null;
+
+  canvas.addEventListener('wheel', event => {
+    const chart = S.charts.historicalValueChart;
+    const full = S.portfolioFullRange;
+    const current = S.portfolioView;
+    if (!chart || !full || !current || !event.deltaY) return;
+    const zoomingIn = event.deltaY < 0;
+    const isFull = current.min === full.min && current.max === full.max;
+    const isMinZoom = current.max - current.min <= PORTFOLIO_MIN_VISIBLE_DAYS;
+    if ((zoomingIn && isMinZoom) || (!zoomingIn && isFull)) return;
+    event.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const anchor = chart.scales.x.getValueForPixel(event.clientX - rect.left);
+    zoomPortfolioChart(zoomingIn ? 0.5 : 2, anchor);
+  }, { passive: false });
+
+  canvas.addEventListener('pointerdown', event => {
+    const chart = S.charts.historicalValueChart;
+    if (event.button !== 0 || !chart || !S.portfolioView || !S.portfolioFullRange) return;
+    const width = chart.chartArea?.width || canvas.clientWidth;
+    if (!width) return;
+    drag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      width,
+      view: { ...S.portfolioView }
+    };
+    canvas.classList.add('is-panning');
+    try { canvas.setPointerCapture(event.pointerId); } catch {}
+  });
+
+  canvas.addEventListener('pointermove', event => {
+    if (!drag || event.pointerId !== drag.pointerId || !S.portfolioFullRange) return;
+    if (event.cancelable) event.preventDefault();
+    const full = S.portfolioFullRange;
+    const span = drag.view.max - drag.view.min;
+    const delta = -(event.clientX - drag.startX) * span / drag.width;
+    let min = drag.view.min + delta;
+    let max = drag.view.max + delta;
+    if (min < full.min) { min = full.min; max = min + span; }
+    if (max > full.max) { max = full.max; min = max - span; }
+    applyPortfolioView({ min, max });
+  });
+
+  const stopDrag = event => {
+    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    const pointerId = drag.pointerId;
+    drag = null;
+    canvas.classList.remove('is-panning');
+    if (canvas.hasPointerCapture?.(pointerId)) canvas.releasePointerCapture(pointerId);
+  };
+  canvas.addEventListener('pointerup', stopDrag);
+  canvas.addEventListener('pointercancel', stopDrag);
+  canvas.addEventListener('lostpointercapture', stopDrag);
+}
+
 function buildPortfolioDatasets(rows) {
   const valueByDay = new Map(rows.map(r => [r.day, r.value]));
   const days = rows.map(r => r.day);
@@ -1262,20 +1384,32 @@ function renderPortfolioChart() {
   const canvas = $('historicalValueChart');
   if (!canvas) return;
   const datasets = buildPortfolioDatasets(rows);
-  const xMin = rows[0].day;
-  const xMax = Math.max(rows[rows.length - 1].day, xMin + 1);
+  const fullRange = {
+    min: rows[0].day,
+    max: Math.max(rows[rows.length - 1].day, rows[0].day + 1)
+  };
+  const previousFullRange = S.portfolioFullRange;
+  const previousView = S.portfolioView;
+  const wasFullRange = previousView && previousFullRange
+    && previousView.min === previousFullRange.min
+    && previousView.max === previousFullRange.max;
+  const view = previousView && !wasFullRange
+    ? clampPortfolioView(previousView, fullRange)
+    : fullRange;
+  S.portfolioFullRange = fullRange;
+  S.portfolioView = view;
 
   if (S.charts.historicalValueChart) {
     const c = S.charts.historicalValueChart;
-    c.options.scales.x.min = xMin;
-    c.options.scales.x.max = xMax;
+    c.options.scales.x.min = view.min;
+    c.options.scales.x.max = view.max;
     c.data.datasets = datasets;
     c.update('none');
   } else {
     const o = baseChartOptions();
     o.scales.x.type = 'linear';
-    o.scales.x.min = xMin;
-    o.scales.x.max = xMax;
+    o.scales.x.min = view.min;
+    o.scales.x.max = view.max;
     o.scales.x.ticks.precision = 0;
     o.scales.x.ticks.callback = v => String(Math.round(v));
     o.scales.x.title = { display: true, text: 'Day', color: '#9ca3af' };
@@ -1314,6 +1448,7 @@ function renderPortfolioChart() {
       options: o
     });
   }
+  updatePortfolioZoomControls(view, fullRange);
 }
 
 function renderVisibleCharts() {
@@ -1773,6 +1908,10 @@ document.addEventListener('DOMContentLoaded', () => {
   bind('save-hist-btn', saveHistoricalStartDay);
   bind('save-wallet-btn', saveWalletSettings);
   bind('save-live-chart-settings-btn', saveLiveChartSettings);
+  bind('portfolio-zoom-in', () => zoomPortfolioChart(0.5));
+  bind('portfolio-zoom-out', () => zoomPortfolioChart(2));
+  bind('portfolio-zoom-reset', resetPortfolioZoom);
+  initPortfolioChartControls();
 
   document.querySelectorAll('.modal-close-btn, .btn-close').forEach(btn => {
     btn.addEventListener('click', () => btn.closest('dialog')?.close());
