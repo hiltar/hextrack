@@ -1000,8 +1000,9 @@ function initTransactionHistory() {
     const el = document.createElement("div");
     el.className = "tx-item";
     const inflow = tx.kind === "buy" || tx.kind === "received";
+    const day = hexDayFromUnix(Number(tx.timestamp) || 0);
     const date = new Date(tx.timestamp * 1000)
-      .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+      .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) + ` - Day ${day}`;
     const other = tx.other
       ? `<span class="tx-other">for ${num.format(tx.other_amount)} ${esc(tx.other.symbol)}</span>` : "";
     const feePls = tx.gas_fee_pls > 0
@@ -1120,8 +1121,8 @@ function renderHistoryCharts() {
 // ---------------------------------------------------------------------------
 // Portfolio chart transaction markers
 // ---------------------------------------------------------------------------
-const TX_MARKER_DAY_ZERO = 1575331200;
-const TX_MARKER_SECS_PER_DAY = 86400;
+const HEX_DAY_ZERO_UNIX = 1575331200;
+const HEX_SECS_PER_DAY = 86400;
 const TX_MARKER_MAX_PAGES = 10;
 const TX_MARKER_RETRY_MS = 30000;
 const TX_MARKER_KINDS = ['received', 'sent', 'buy', 'sell'];
@@ -1132,8 +1133,8 @@ const TX_MARKER_STYLE = {
   sell: { label: 'Sell', color: '#ef4444', pointStyle: 'circle' }
 };
 
-const txMarkerDay = ts => Math.max(0, Math.floor((ts - TX_MARKER_DAY_ZERO) / TX_MARKER_SECS_PER_DAY));
-const txMarkerDate = day => new Date((TX_MARKER_DAY_ZERO + day * TX_MARKER_SECS_PER_DAY) * 1000);
+const hexDayFromUnix = ts => Math.max(0, Math.floor((ts - HEX_DAY_ZERO_UNIX) / HEX_SECS_PER_DAY));
+const hexDayDate = day => new Date((HEX_DAY_ZERO_UNIX + day * HEX_SECS_PER_DAY) * 1000);
 
 function configuredWalletAddresses() {
   return String(S.cfg?.walletAddresses || '')
@@ -1182,7 +1183,7 @@ async function loadTxMarkers() {
           seen.add(tx.tx_hash);
           if (!TX_MARKER_KINDS.includes(tx.kind) || !(Number(tx.hex_amount) > 0)) continue;
           markers.push({
-            day: txMarkerDay(Number(tx.timestamp) || 0),
+            day: hexDayFromUnix(Number(tx.timestamp) || 0),
             kind: tx.kind,
             hexAmount: Number(tx.hex_amount) || 0,
             hexValueUsd: Number(tx.hex_value_usd) || 0,
@@ -1215,7 +1216,9 @@ function buildPortfolioDatasets(rows) {
     }
     return ans >= 0 ? rows[ans].value : undefined;
   };
-  const visible = S.txMarkers.filter(m => m.day >= S.historicalStartDay && valueAtDay(m.day) !== undefined);
+  const firstDay = days[0];
+  const lastDay = days[days.length - 1];
+  const visible = S.txMarkers.filter(m => m.day >= firstDay && m.day <= lastDay);
   const datasets = [{
     label: 'Portfolio Value',
     data: rows.map(r => ({ x: r.day, y: r.value })),
@@ -1226,6 +1229,7 @@ function buildPortfolioDatasets(rows) {
     fill: true,
     pointRadius: 0,
     pointHoverRadius: 5,
+    pointStyle: 'line',
     spanGaps: true
   }];
   for (const kind of TX_MARKER_KINDS) {
@@ -1239,9 +1243,10 @@ function buildPortfolioDatasets(rows) {
       label: style.label,
       data: points,
       backgroundColor: style.color,
-      borderColor: style.color,
-      pointRadius: 6,
-      pointHoverRadius: 8,
+      borderColor: '#ffffff',
+      borderWidth: 2,
+      pointRadius: 7,
+      pointHoverRadius: 9,
       pointStyle: style.pointStyle
     });
   }
@@ -1279,15 +1284,22 @@ function renderPortfolioChart() {
   const canvas = $('historicalValueChart');
   if (!canvas) return;
   const datasets = buildPortfolioDatasets(rows);
+  const xMin = rows[0].day;
+  const xMax = Math.max(rows[rows.length - 1].day, xMin + 1);
 
   if (S.charts.historicalValueChart) {
     const c = S.charts.historicalValueChart;
+    c.options.scales.x.min = xMin;
+    c.options.scales.x.max = xMax;
     c.data.datasets = datasets;
     c.update('none');
   } else {
     const o = baseChartOptions();
     o.scales.x.type = 'linear';
+    o.scales.x.min = xMin;
+    o.scales.x.max = xMax;
     o.scales.x.ticks.precision = 0;
+    o.scales.x.ticks.callback = v => String(Math.round(v));
     o.scales.x.title = { display: true, text: 'Day', color: '#9ca3af' };
     o.scales.y.title = { display: true, text: 'Portfolio Value', color: '#9ca3af' };
     o.scales.y.ticks.callback = v => usd(v, 0);
@@ -1302,7 +1314,7 @@ function renderPortfolioChart() {
         const item = items[0];
         if (!item) return '';
         const day = item.parsed.x;
-        const date = txMarkerDate(day).toLocaleDateString(undefined, { dateStyle: 'medium' });
+        const date = hexDayDate(day).toLocaleDateString(undefined, { dateStyle: 'medium' });
         return `Day ${day} · ${date}`;
       },
       label: ctx => {
