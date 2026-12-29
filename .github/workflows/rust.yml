@@ -45,11 +45,13 @@ jobs:
           save-if: ${{ github.event_name != 'pull_request' }}
 
       - name: rustfmt
-        continue-on-error: true
         run: cargo fmt --check
 
       - name: clippy
         run: cargo clippy --all-targets -- -D clippy::correctness
+
+      - name: test
+        run: cargo test --all-targets
 
       - uses: taiki-e/install-action@v2
         with:
@@ -135,13 +137,14 @@ jobs:
         if: matrix.target == 'x86_64-unknown-linux-musl'
         shell: bash
         run: |
-          set -uo pipefail
+          set -euo pipefail
           mkdir -p "$RUNNER_TEMP/hx"
           # Sabotage the OS trust store: TLS must succeed via the Mozilla roots
           # bundled into the binary (webpki-root-certs + tls_certs_only).
           HEXTRACK_DATA_DIR="$RUNNER_TEMP/hx" HEXTRACK_BIND=127.0.0.1:5555 \
             SSL_CERT_FILE=/dev/null SSL_CERT_DIR=/nonexistent ./"${{ matrix.out }}" &
           pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
           ok=0
           for _ in $(seq 1 60); do
             if ! kill -0 "$pid" 2>/dev/null; then
@@ -151,26 +154,24 @@ jobs:
             if curl -sf http://127.0.0.1:5555/api/status >/dev/null 2>&1; then ok=1; break; fi
             sleep 1
           done
-          if [ "$ok" = 1 ]; then
-            echo "smoke OK: /api/status served"
-            curl -sf 'http://127.0.0.1:5555/api/live-chart?range=60&interval=1' >/dev/null || true
-            curl -sf 'http://127.0.0.1:5555/api/live-chart?range=60&interval=1' >/dev/null || true
-            tls=0
-            for _ in $(seq 1 30); do
-              body=$(curl -sf http://127.0.0.1:5555/api/live-data || true)
-              if [ -n "$body" ] && ! printf '%s' "$body" | grep -q '"price_Pulsechain":0\.0,'; then tls=1; break; fi
-              sleep 1
-            done
-            if [ "$tls" = 1 ]; then
-              echo "TLS OK: live price fetched with the system trust store disabled (bundled roots)"
-            else
-              echo "::warning::no live price within 30s (public RPC latency?) — bundled-roots TLS check inconclusive"
-            fi
-          else
-            echo "::warning::/api/status not reachable in 60s (public RPC latency?)"
+          if [ "$ok" != 1 ]; then
+            echo "::error::/api/status not reachable in 60s"
+            exit 1
           fi
-          kill "$pid" 2>/dev/null || true
-          wait "$pid" 2>/dev/null || true
+          echo "smoke OK: /api/status served"
+          curl -sf 'http://127.0.0.1:5555/api/live-chart?range=60&interval=1' >/dev/null
+          curl -sf 'http://127.0.0.1:5555/api/live-chart?range=60&interval=1' >/dev/null
+          tls=0
+          for _ in $(seq 1 30); do
+            body=$(curl -sf http://127.0.0.1:5555/api/live-data || true)
+            if [ -n "$body" ] && ! printf '%s' "$body" | grep -q '"price_Pulsechain":0\.0,'; then tls=1; break; fi
+            sleep 1
+          done
+          if [ "$tls" != 1 ]; then
+            echo "::error::no live price within 30s — bundled-roots TLS check failed"
+            exit 1
+          fi
+          echo "TLS OK: live price fetched with the system trust store disabled (bundled roots)"
 
       - uses: actions/upload-artifact@v4
         with:
