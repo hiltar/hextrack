@@ -676,10 +676,10 @@ async fn fetch_price_rpc(state: &AppState) -> Result<f64, String> {
     let r = eth_calls(state, None, &[reserves_call()]).await?;
     decode_price(r[0].as_deref().ok_or("getReserves() empty")?, state.hex_is_token0.load(Ordering::Relaxed))
 }
-async fn fetch_price_dexscreener(state: &AppState) -> Result<f64, String> {
-    let v: serde_json::Value = state.client.get(DEXSCREENER_URL).send().await
-        .map_err(|e| format!("dexscreener request: {e}"))?.json().await
-        .map_err(|e| format!("dexscreener decode: {e}"))?;
+async fn fetch_dexscreener_price(state: &AppState, url: &str, label: &str) -> Result<f64, String> {
+    let v: serde_json::Value = state.client.get(url).send().await
+        .map_err(|e| format!("{label} request: {e}"))?.json().await
+        .map_err(|e| format!("{label} decode: {e}"))?;
     let mut pairs: Vec<&serde_json::Value> = v.get("pairs").and_then(|p| p.as_array())
         .map(|a| a.iter().filter(|p| p.get("chainId").and_then(|c| c.as_str()) == Some("pulsechain")).collect())
         .unwrap_or_default();
@@ -689,20 +689,20 @@ async fn fetch_price_dexscreener(state: &AppState) -> Result<f64, String> {
     });
     let p = pairs.first().and_then(|p| p.get("priceUsd"))
         .and_then(|x| x.as_f64().or_else(|| x.as_str().and_then(|s| s.parse().ok()))).unwrap_or(0.0);
-    if p > 0.0 && p.is_finite() { Ok(p) } else { Err("dexscreener: no valid price".into()) }
+    if p > 0.0 && p.is_finite() { Ok(p) } else { Err(format!("{label}: no valid price")) }
 }
-async fn fetch_price_gecko(state: &AppState) -> Result<f64, String> {
-    let v: serde_json::Value = state.client.get(GECKOTERMINAL_URL).header("Accept", "application/json")
-        .send().await.map_err(|e| format!("gecko request: {e}"))?.json().await
-        .map_err(|e| format!("gecko decode: {e}"))?;
+async fn fetch_gecko_price(state: &AppState, url: &str, label: &str) -> Result<f64, String> {
+    let v: serde_json::Value = state.client.get(url).header("Accept", "application/json")
+        .send().await.map_err(|e| format!("{label} request: {e}"))?.json().await
+        .map_err(|e| format!("{label} decode: {e}"))?;
     let p = v.pointer("/data/attributes/price_usd").and_then(|x| x.as_str())
         .and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-    if p > 0.0 && p.is_finite() { Ok(p) } else { Err("gecko: no valid price".into()) }
+    if p > 0.0 && p.is_finite() { Ok(p) } else { Err(format!("{label}: no valid price")) }
 }
 async fn fetch_price(state: &AppState) -> Result<(f64, &'static str), String> {
     if let Ok(p) = fetch_price_rpc(state).await { return Ok((p, "rpc")); }
-    if let Ok(p) = fetch_price_dexscreener(state).await { return Ok((p, "dexscreener")); }
-    fetch_price_gecko(state).await.map(|p| (p, "geckoterminal"))
+    if let Ok(p) = fetch_dexscreener_price(state, DEXSCREENER_URL, "dexscreener").await { return Ok((p, "dexscreener")); }
+    fetch_gecko_price(state, GECKOTERMINAL_URL, "gecko").await.map(|p| (p, "geckoterminal"))
 }
 
 // ============================================================
@@ -1479,32 +1479,6 @@ async fn fetch_receipt_gas(state: &AppState, hashes: &[String]) -> HashMap<Strin
     out
 }
 
-async fn fetch_pls_price_dexscreener(state: &AppState) -> Result<f64, String> {
-    let v: serde_json::Value = state.client.get(DEXSCREENER_PLS_URL).send().await
-        .map_err(|e| format!("dexscreener pls request: {e}"))?
-        .json().await.map_err(|e| format!("dexscreener pls decode: {e}"))?;
-    let mut pairs: Vec<&serde_json::Value> = v.get("pairs").and_then(|p| p.as_array())
-        .map(|a| a.iter().filter(|p| p.get("chainId").and_then(|c| c.as_str()) == Some("pulsechain")).collect())
-        .unwrap_or_default();
-    pairs.sort_by(|a, b| {
-        let l = |p: &serde_json::Value| p.pointer("/liquidity/usd").and_then(|x| x.as_f64()).unwrap_or(0.0);
-        l(b).partial_cmp(&l(a)).unwrap_or(std::cmp::Ordering::Equal)
-    });
-    let p = pairs.first().and_then(|p| p.get("priceUsd"))
-        .and_then(|x| x.as_f64().or_else(|| x.as_str().and_then(|s| s.parse().ok()))).unwrap_or(0.0);
-    if p > 0.0 && p.is_finite() { Ok(p) } else { Err("dexscreener pls: no valid price".into()) }
-}
-
-async fn fetch_pls_price_gecko(state: &AppState) -> Result<f64, String> {
-    let v: serde_json::Value = state.client.get(GECKOTERMINAL_PLS_URL)
-        .header(header::ACCEPT, "application/json")
-        .send().await.map_err(|e| format!("gecko pls request: {e}"))?
-        .json().await.map_err(|e| format!("gecko pls decode: {e}"))?;
-    let p = v.pointer("/data/attributes/price_usd").and_then(|x| x.as_str())
-        .and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-    if p > 0.0 && p.is_finite() { Ok(p) } else { Err("gecko pls: no valid price".into()) }
-}
-
 async fn pls_price_cached(state: &AppState) -> f64 {
     {
         let g = state.pls_price_cache.lock().await;
@@ -1512,9 +1486,9 @@ async fn pls_price_cached(state: &AppState) -> f64 {
             if at.elapsed() < Duration::from_secs(PLS_PRICE_TTL_SECS) { return p; }
         }
     }
-    let p = match fetch_pls_price_dexscreener(state).await {
+    let p = match fetch_dexscreener_price(state, DEXSCREENER_PLS_URL, "dexscreener pls").await {
         Ok(p) => p,
-        Err(e) => { warn!("PLS price via dexscreener failed: {e}"); fetch_pls_price_gecko(state).await.unwrap_or(0.0) }
+        Err(e) => { warn!("PLS price via dexscreener failed: {e}"); fetch_gecko_price(state, GECKOTERMINAL_PLS_URL, "gecko pls").await.unwrap_or(0.0) }
     };
     if p > 0.0 { *state.pls_price_cache.lock().await = Some((Instant::now(), p)); }
     p
