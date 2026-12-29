@@ -738,6 +738,46 @@ pub(crate) async fn fetch_receipt_gas(
     out
 }
 
+pub(crate) async fn fetch_block_prices(state: &AppState, blocks: &[u64]) -> HashMap<u64, f64> {
+    let mut unique = blocks.to_vec();
+    unique.sort_unstable();
+    unique.dedup();
+    let hex_is_token0 = state.hex_is_token0.load(Ordering::Relaxed);
+    let mut out = HashMap::with_capacity(unique.len());
+    for chunk in unique.chunks(MAX_CALLS_PER_REQ) {
+        let reqs: Vec<serde_json::Value> = chunk
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                serde_json::json!({
+                    "jsonrpc": "2.0", "id": i, "method": "eth_call",
+                    "params": [
+                        {"to": USDC_HEX_PAIR, "data": calldata(SEL_GET_RESERVES, &[])},
+                        format!("0x{b:x}")
+                    ]
+                })
+            })
+            .collect();
+        let Ok(resp) = rpc_batch(state, reqs).await else {
+            continue;
+        };
+        for item in resp {
+            let id = item.get("id").and_then(|v| v.as_u64()).unwrap_or(u64::MAX) as usize;
+            if id >= chunk.len() {
+                continue;
+            }
+            if let Some(p) = item
+                .get("result")
+                .and_then(|v| v.as_str())
+                .and_then(|s| decode_price(s, hex_is_token0).ok())
+            {
+                out.insert(chunk[id], p);
+            }
+        }
+    }
+    out
+}
+
 pub(crate) async fn pls_price_cached(state: &AppState) -> f64 {
     {
         let g = state.pls_price_cache.lock().await;
@@ -875,20 +915,29 @@ pub(crate) async fn build_wallet_transactions(
         }
     }
 
-    let (gas, fallback) = tokio::join!(fetch_receipt_gas(state, &order), async {
-        let mut out: Vec<(usize, Option<OtherSide>)> = Vec::new();
-        let futs: Vec<_> = jobs
-            .into_iter()
-            .map(|(i, hash, net)| async move {
-                (i, fetch_tx_other_side(state, &hash, addr, net >= 0.0).await)
-            })
-            .collect();
-        let mut st = stream::iter(futs).buffer_unordered(TX_DETAIL_CONCURRENCY);
-        while let Some(r) = st.next().await {
-            out.push(r);
-        }
-        out
-    });
+    let tx_blocks: Vec<u64> = order
+        .iter()
+        .map(|h| by_tx[h].block)
+        .filter(|b| *b > 0)
+        .collect();
+    let (gas, fallback, block_prices) = tokio::join!(
+        fetch_receipt_gas(state, &order),
+        async {
+            let mut out: Vec<(usize, Option<OtherSide>)> = Vec::new();
+            let futs: Vec<_> = jobs
+                .into_iter()
+                .map(|(i, hash, net)| async move {
+                    (i, fetch_tx_other_side(state, &hash, addr, net >= 0.0).await)
+                })
+                .collect();
+            let mut st = stream::iter(futs).buffer_unordered(TX_DETAIL_CONCURRENCY);
+            while let Some(r) = st.next().await {
+                out.push(r);
+            }
+            out
+        },
+        fetch_block_prices(state, &tx_blocks)
+    );
     for (i, o) in fallback {
         others[i] = o;
     }
@@ -913,8 +962,13 @@ pub(crate) async fn build_wallet_transactions(
             },
         };
         let price = {
-            let p = hex_price_on_day(&entries, agg.ts);
-            if p > 0.0 { p } else { fallback_price }
+            let exact = block_prices.get(&agg.block).copied().unwrap_or(0.0);
+            if exact > 0.0 {
+                exact
+            } else {
+                let p = hex_price_on_day(&entries, agg.ts);
+                if p > 0.0 { p } else { fallback_price }
+            }
         };
         let (gas_used, gas_price_wei) = gas.get(h).copied().unwrap_or((0, 0.0));
         let fee_pls = gas_used as f64 * gas_price_wei / 1e18;
