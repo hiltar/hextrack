@@ -81,6 +81,7 @@ const COARSE_SECS: u64 = 60;
 const MAX_RETENTION_SECS: u64 = 7 * 24 * 3600;
 const MAX_POINTS: usize = 20_000;
 const MAX_CANDLES: usize = 5_000;
+const MAX_CHART_CACHE_ENTRIES: usize = 8;
 const WALLET_REFRESH_SECS: u64 = 3_600;
 const DAILY_RETRY_SECS: u64 = 900;
 const MAX_STAKE_COUNT: u64 = 500;
@@ -215,7 +216,6 @@ struct LivePricePoint { ts: u64, price: f64 }
 struct LiveChartCandle { t: u64, o: f64, h: f64, l: f64, c: f64, n: u32 }
 #[derive(Serialize)]
 struct LiveChartResponse { range_minutes: u64, interval_minutes: u64, now: u64, candles: Vec<LiveChartCandle> }
-struct CachedLiveChart { key: (u64, u64, u64, u64), response: Arc<LiveChartResponse> }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct LiveData {
@@ -456,7 +456,7 @@ struct AppState {
     miners_version: AtomicU64,
     next_miner_id: AtomicU64,
     live_chart: RwLock<VecDeque<LivePricePoint>>,
-    live_chart_cache: RwLock<Option<CachedLiveChart>>,
+    live_chart_cache: RwLock<HashMap<(u64, u64, u64, u64), Arc<LiveChartResponse>>>,
     live_chart_version: AtomicU64,
     globals_cache: Mutex<Option<(Instant, Globals)>>,
     multicall: AtomicBool,
@@ -1895,11 +1895,20 @@ async fn handle_live_chart(State(state): State<Arc<AppState>>, Query(q): Query<L
     let version = state.live_chart_version.load(Ordering::Relaxed);
     let bucket = unix_now() / (interval * 60);
     let key = (version, range, interval, bucket);
-    if let Some(c) = state.live_chart_cache.read().await.as_ref() {
-        if c.key == key { return Json(Arc::clone(&c.response)); }
+    if let Some(resp) = state.live_chart_cache.read().await.get(&key) {
+        return Json(Arc::clone(resp));
     }
     let resp = Arc::new(build_live_chart(&state, range, interval).await);
-    *state.live_chart_cache.write().await = Some(CachedLiveChart { key, response: Arc::clone(&resp) });
+    {
+        let mut cache = state.live_chart_cache.write().await;
+        if cache.len() >= MAX_CHART_CACHE_ENTRIES {
+            cache.retain(|k, _| k.0 == version);
+            if cache.len() >= MAX_CHART_CACHE_ENTRIES {
+                cache.clear();
+            }
+        }
+        cache.insert(key, Arc::clone(&resp));
+    }
     Json(resp)
 }
 async fn handle_miners(State(state): State<Arc<AppState>>) -> Json<Vec<Miner>> { Json(state.miners.read().await.clone()) }
@@ -2111,7 +2120,7 @@ async fn main() {
         miners_version: AtomicU64::new(1),
         next_miner_id: AtomicU64::new(next_id),
         live_chart: RwLock::new(VecDeque::new()),
-        live_chart_cache: RwLock::new(None),
+        live_chart_cache: RwLock::new(HashMap::new()),
         live_chart_version: AtomicU64::new(0),
         globals_cache: Mutex::new(None),
         multicall: AtomicBool::new(false),
