@@ -132,6 +132,168 @@ pub(crate) async fn fetch_wallet_miners(
     }
     (out, ok_addrs)
 }
+
+// ============================================================
+// HISTORICAL MINER DISCOVERY VIA BLOCKSCOUT
+// ============================================================
+
+#[derive(Clone, Debug)]
+pub(crate) struct BlockscoutTx {
+    pub(crate) hash: String,
+    pub(crate) timestamp: u64,
+    pub(crate) from: String,
+    pub(crate) to: String,
+    pub(crate) input: String,
+}
+
+pub(crate) fn parse_blockscout_tx(v: &serde_json::Value) -> Option<BlockscoutTx> {
+    let hash = v.get("hash")?.as_str()?.to_lowercase();
+    if hash.len() != 66 || !hash[2..].chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let ts = v.get("timestamp")?.as_str()?.parse::<Timestamp>().ok()?;
+    let timestamp = ts.as_second().max(0) as u64;
+    let from = v
+        .pointer("/from/hash")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let to = v
+        .pointer("/to/hash")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let input = v
+        .get("input")
+        .and_then(|x| x.as_str())
+        .unwrap_or("0x")
+        .to_string();
+    Some(BlockscoutTx {
+        hash,
+        timestamp,
+        from,
+        to,
+        input,
+    })
+}
+
+pub(crate) async fn fetch_all_wallet_txs(
+    state: &AppState,
+    addr: &str,
+    max_pages: usize,
+) -> Vec<BlockscoutTx> {
+    let mut txs = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..max_pages {
+        if state.shutdown.is_cancelled() {
+            break;
+        }
+        let mut path = format!("/addresses/{addr}/transactions");
+        if let Some(c) = &cursor {
+            let q = cursor_to_query(c);
+            if !q.is_empty() {
+                path.push('?');
+                path.push_str(&q);
+            }
+        }
+        let Ok(v) = blockscout_get(state, &path).await else {
+            break;
+        };
+        let items = v
+            .get("items")
+            .and_then(|i| i.as_array())
+            .cloned()
+            .unwrap_or_default();
+        for it in &items {
+            if let Some(tx) = parse_blockscout_tx(it) {
+                txs.push(tx);
+            }
+        }
+        if items.len() < 50 {
+            break;
+        }
+        cursor = v
+            .get("next_page_params")
+            .filter(|n| !n.is_null())
+            .and_then(encode_cursor);
+        if cursor.is_none() {
+            break;
+        }
+    }
+    txs
+}
+
+pub(crate) fn day_to_date(d: u64) -> String {
+    let ts = Timestamp::from_second(HEX_DAY_ZERO_UNIX + d as i64 * SECS_PER_DAY as i64)
+        .unwrap_or(Timestamp::UNIX_EPOCH);
+    let zdt = ts.to_zoned_datetime(TimeZone::UTC);
+    strtime::format("%d-%m-%Y", &zdt).unwrap_or_default()
+}
+
+pub(crate) fn parse_stake_input(input: &str) -> Option<(f64, u64, u64, bool)> {
+    let raw = strip0x(input);
+    if raw.len() < 8 + 5 * 64 {
+        return None;
+    }
+    let sel = &raw[..8];
+    if sel != SEL_STAKE {
+        return None;
+    }
+    let params = &raw[8..];
+    let amount = word_f64(params, 1).ok()?;
+    let start_day = word_u64(params, 2).ok()?;
+    let end_day = word_u64(params, 3).ok()?;
+    let auto_stake = word_u64(params, 4).map(|v| v != 0).unwrap_or(false);
+    Some((amount, start_day, end_day, auto_stake))
+}
+
+pub(crate) async fn fetch_historical_miners(state: &AppState, addr: &str) -> Vec<Miner> {
+    {
+        let cache = state.historical_miners_cache.read().await;
+        if let Some((fetched_at, miners)) = cache.get(addr) {
+            if fetched_at.elapsed() < Duration::from_secs(HISTORICAL_MINERS_CACHE_TTL_SECS) {
+                return miners.clone();
+            }
+        }
+    }
+    let txs = fetch_all_wallet_txs(state, addr, 20).await;
+    let mut miners = Vec::new();
+    let mut seen_keys = HashSet::new();
+    for tx in txs {
+        if tx.to != HEX_CONTRACT {
+            continue;
+        }
+        if let Some((amount, start_day, end_day, auto_stake)) = parse_stake_input(&tx.input) {
+            if amount <= 0.0 || start_day == 0 || end_day == 0 || end_day <= start_day {
+                continue;
+            }
+            let key = (addr.to_string(), start_day, end_day);
+            if !seen_keys.insert(key) {
+                continue;
+            }
+            let start_date = day_to_date(start_day);
+            let end_date = day_to_date(end_day);
+            miners.push(Miner {
+                id: None,
+                address: addr.to_string(),
+                stake_id: None,
+                start_date,
+                end_date,
+                t_shares: 0.0,
+                staked_hex: amount / HEARTS_PER_HEX,
+                auto_stake,
+                ended_on_chain: false,
+                status: Some("completed".into()),
+            });
+        }
+    }
+    {
+        let mut cache = state.historical_miners_cache.write().await;
+        cache.insert(addr.to_string(), (Instant::now(), miners.clone()));
+    }
+    miners
+}
+
 pub(crate) fn merge_fetched_miners(
     current: &[Miner],
     fetched: Vec<Miner>,
@@ -151,26 +313,48 @@ pub(crate) fn merge_fetched_miners(
     }
     let mut out: Vec<Miner> = Vec::new();
     let mut seen: HashSet<(String, u64)> = HashSet::new();
+    let mut seen_hist: HashSet<(String, String, String)> = HashSet::new();
     for mut f in fetched {
-        let k = f.key().expect("fetched miners always have stakeId");
-        let prior = by_key.get(&k).copied().or_else(|| {
-            legacy.iter().copied().find(|s| {
+        if let Some(k) = f.key() {
+            let prior = by_key.get(&k).copied().or_else(|| {
+                legacy.iter().copied().find(|s| {
+                    s.address.eq_ignore_ascii_case(&f.address)
+                        && s.start_date == f.start_date
+                        && s.end_date == f.end_date
+                        && (s.t_shares - f.t_shares).abs() < 0.01
+                })
+            });
+            f.id = prior
+                .and_then(|p| p.id)
+                .or_else(|| Some(next_id.fetch_add(1, Ordering::Relaxed)));
+            if f.ended_on_chain {
+                f.status = Some("completed".into());
+            } else if prior.map(|p| p.is_completed()).unwrap_or(false) {
+                f.status = Some("completed".into());
+            }
+            seen.insert(k);
+            out.push(f);
+        } else {
+            let hkey = (
+                f.address.to_lowercase(),
+                f.start_date.clone(),
+                f.end_date.clone(),
+            );
+            if seen_hist.contains(&hkey) {
+                continue;
+            }
+            let prior = legacy.iter().copied().find(|s| {
                 s.address.eq_ignore_ascii_case(&f.address)
                     && s.start_date == f.start_date
                     && s.end_date == f.end_date
-                    && (s.t_shares - f.t_shares).abs() < 0.01
-            })
-        });
-        f.id = prior
-            .and_then(|p| p.id)
-            .or_else(|| Some(next_id.fetch_add(1, Ordering::Relaxed)));
-        if f.ended_on_chain {
+            });
+            f.id = prior
+                .and_then(|p| p.id)
+                .or_else(|| Some(next_id.fetch_add(1, Ordering::Relaxed)));
             f.status = Some("completed".into());
-        } else if prior.map(|p| p.is_completed()).unwrap_or(false) {
-            f.status = Some("completed".into());
+            seen_hist.insert(hkey);
+            out.push(f);
         }
-        seen.insert(k);
-        out.push(f);
     }
     for m in current {
         let addr = m.address.to_lowercase();
@@ -193,8 +377,14 @@ pub(crate) fn merge_fetched_miners(
             } else {
                 out.push(m.clone());
             }
-        } else if !out.iter().any(|o| o.id == m.id) {
-            out.push(m.clone());
+        } else {
+            let hkey = (addr.clone(), m.start_date.clone(), m.end_date.clone());
+            if seen_hist.contains(&hkey) {
+                continue;
+            }
+            if !out.iter().any(|o| o.id == m.id) {
+                out.push(m.clone());
+            }
         }
     }
     out
@@ -275,10 +465,23 @@ pub(crate) async fn refresh_wallet_data(state: &Arc<AppState>, addrs: &[String])
     }
     let (fetched, ok_addrs) = miners;
     let tracked: HashSet<String> = addrs.iter().cloned().collect();
+    let mut all_fetched = fetched;
+    for addr in addrs {
+        if state.shutdown.is_cancelled() {
+            break;
+        }
+        let historical = fetch_historical_miners(state, addr).await;
+        all_fetched.extend(historical);
+    }
     let changed = {
         let mut guard = state.miners.write().await;
-        let merged =
-            merge_fetched_miners(&guard, fetched, &tracked, &ok_addrs, &state.next_miner_id);
+        let merged = merge_fetched_miners(
+            &guard,
+            all_fetched,
+            &tracked,
+            &ok_addrs,
+            &state.next_miner_id,
+        );
         if miners_equivalent(&guard, &merged) {
             false
         } else {

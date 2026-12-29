@@ -99,6 +99,7 @@ async fn main() {
         pls_price_cache: Mutex::new(None),
         tx_history_cache: RwLock::new(HashMap::new()),
         tx_history_inflight: Mutex::new(HashSet::new()),
+        historical_miners_cache: RwLock::new(HashMap::new()),
     });
 
     {
