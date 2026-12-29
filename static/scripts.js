@@ -773,28 +773,6 @@ async function refreshMiners() {
   }
 }
 
-function showCompletedMiners() {
-  const list = $('completed-miners-list');
-  if (!list) return;
-  list.innerHTML = '';
-  const done = S.miners.filter(m => m.status === 'completed');
-  if (!done.length) {
-    const li = document.createElement('li');
-    li.style.color = 'var(--text-muted)';
-    li.textContent = 'No completed miners.';
-    list.appendChild(li);
-  } else {
-    sortMiners(done).forEach(m => {
-      const li = document.createElement('li');
-      const extra = m.stakedHEX ? ` • staked ${fmt(m.stakedHEX, 0)} HEX` : '';
-      li.textContent = `${m.startDate} – ${m.endDate} • ${fmt(Number(m.tShares) || 0, 2)} T-Shares${extra}`;
-      list.appendChild(li);
-    });
-  }
-  const modal = $('completed-miners-modal');
-  if (modal && !modal.open) modal.showModal();
-}
-
 async function endMiner(id) {
   const minerId = Number(id);
   if (!Number.isFinite(minerId)) return showNotification('Invalid miner ID', 'danger');
@@ -822,7 +800,7 @@ async function minerAction(url, id, okMsg) {
     showNotification('Network error', 'danger');
   }
 }
-Object.assign(window, { endMiner, deleteMiner, showCompletedMiners });
+Object.assign(window, { endMiner, deleteMiner });
 
 function submitAddMiner() {
   const sd = $('start-date')?.value || '';
@@ -1790,7 +1768,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (b && !b.hasAttribute('onclick')) b.addEventListener('click', fn);
   };
   bind('add-miner-btn', submitAddMiner);
-  bind('show-completed-btn', showCompletedMiners);
   bind('save-frequency-btn', saveFrequency);
   bind('save-liquid-btn', saveLiquidHEX);
   bind('save-hist-btn', saveHistoricalStartDay);
