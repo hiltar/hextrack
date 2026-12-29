@@ -163,7 +163,11 @@ pub(crate) fn parse_blockscout_tx(v: &serde_json::Value) -> Option<BlockscoutTx>
         .and_then(|x| x.as_str())
         .unwrap_or("")
         .to_lowercase();
-    let input = v.get("input").and_then(|x| x.as_str()).unwrap_or("0x").to_string();
+    let input = v
+        .get("input")
+        .and_then(|x| x.as_str())
+        .unwrap_or("0x")
+        .to_string();
     Some(BlockscoutTx {
         hash,
         timestamp,
@@ -243,10 +247,7 @@ pub(crate) fn parse_stake_input(input: &str) -> Option<(f64, u64, u64, bool)> {
     Some((amount, start_day, end_day, auto_stake))
 }
 
-pub(crate) async fn fetch_historical_miners(
-    state: &AppState,
-    addr: &str,
-) -> Vec<Miner> {
+pub(crate) async fn fetch_historical_miners(state: &AppState, addr: &str) -> Vec<Miner> {
     {
         let cache = state.historical_miners_cache.read().await;
         if let Some((fetched_at, miners)) = cache.get(addr) {
@@ -474,8 +475,13 @@ pub(crate) async fn refresh_wallet_data(state: &Arc<AppState>, addrs: &[String])
     }
     let changed = {
         let mut guard = state.miners.write().await;
-        let merged =
-            merge_fetched_miners(&guard, all_fetched, &tracked, &ok_addrs, &state.next_miner_id);
+        let merged = merge_fetched_miners(
+            &guard,
+            all_fetched,
+            &tracked,
+            &ok_addrs,
+            &state.next_miner_id,
+        );
         if miners_equivalent(&guard, &merged) {
             false
         } else {

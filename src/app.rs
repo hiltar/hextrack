@@ -133,8 +133,7 @@ pub(crate) struct AppState {
     pub(crate) tx_history_cache:
         RwLock<HashMap<String, HashMap<Option<String>, Arc<WalletTxResponse>>>>,
     pub(crate) tx_history_inflight: Mutex<HashSet<String>>,
-    pub(crate) historical_miners_cache:
-        RwLock<HashMap<String, (Instant, Vec<Miner>)>>,
+    pub(crate) historical_miners_cache: RwLock<HashMap<String, (Instant, Vec<Miner>)>>,
 }
 impl AppState {
     pub(crate) fn emit(&self, e: AppEvent) {
