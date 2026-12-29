@@ -114,6 +114,8 @@ jobs:
           VERSION="${GITHUB_REF#refs/tags/v}"
           echo "Setting Cargo.toml version to $VERSION"
           sed -i "s/^version = .*/version = \"$VERSION\"/" Cargo.toml
+          # Also update the package version in Cargo.lock so --locked builds succeed
+          sed -i "/^name = \"hextrack-rs\"$/,/^$/ s/^version = .*/version = \"$VERSION\"/" Cargo.lock
           grep '^version =' Cargo.toml
 
       - name: Build
