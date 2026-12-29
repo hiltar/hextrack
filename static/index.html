@@ -319,7 +319,15 @@
       </div>
 
       <div class="card">
-        <h3>Historical Portfolio Value</h3>
+        <div class="card-head-row">
+          <h3>Historical Portfolio Value</h3>
+          <div class="card-actions portfolio-chart-actions">
+            <span class="portfolio-chart-status" id="portfolio-zoom-status">Full history</span>
+            <button class="btn btn-secondary btn-sm" id="portfolio-zoom-out" type="button">Zoom out</button>
+            <button class="btn btn-secondary btn-sm" id="portfolio-zoom-in" type="button">Zoom in</button>
+            <button class="btn btn-secondary btn-sm" id="portfolio-zoom-reset" type="button">Reset</button>
+          </div>
+        </div>
         <div class="history-stats">
           <div>
             <span class="label">Starting day <span id="hist-start-day-label">1256</span></span>
@@ -340,7 +348,9 @@
           </div>
         </div>
         <div class="chart-container">
-          <canvas id="historicalValueChart" role="img" aria-label="Historical portfolio value chart"></canvas>
+          <canvas id="historicalValueChart" role="img"
+                  aria-label="Historical portfolio value chart. Scroll to zoom and drag to pan."
+                  title="Scroll to zoom · drag to pan"></canvas>
         </div>
       </div>
 
