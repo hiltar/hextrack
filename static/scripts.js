@@ -1427,7 +1427,7 @@ function renderStatus(s) {
     `v${s.version || '—'}`,
     `uptime ${formatUptime(s.uptime_secs)}`,
     `${String(s.active_rpc || '—').replace(/^https?:\/\//, '')}`,
-    `day ${Math.floor(Number(s.hexjson_days) || 0)}`,
+    `day ${Math.floor(Number(s.hex_day_today) || 0)}`,
     `tx ${s.tx_history_wallets ?? 0} wallets`,
     `miners ${s.miners_active ?? 0}/${s.miners_completed ?? 0}`
   ];
