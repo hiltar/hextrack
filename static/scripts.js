@@ -73,6 +73,10 @@ const S = {
   saveQueue: null,
   saving: false,
   charts: {},
+  txMarkers: [],
+  txMarkersFor: '',
+  txMarkersLoading: false,
+  txMarkersRetryAt: 0,
   hexETag: LS.get('hexjson-etag') || ''
 };
 window.HEXJSON_CACHE = S.hexjson;
@@ -435,6 +439,7 @@ function restartPolling() {
 // ---------------------------------------------------------------------------
 function applyConfigToForm(cfg) {
   if (!cfg) return;
+  const prevWallets = S.cfg?.walletAddresses || '';
   S.cfg = cfg;
   S.frequency = Number(cfg.liveDataFrequency) || 1;
   S.historicalStartDay = Number(cfg.historicalStartDay) || 1256;
@@ -454,6 +459,13 @@ function applyConfigToForm(cfg) {
   if (ci) ci.min = String(S.frequency);
 
   updateWalletAddressesUI(cfg.walletAddresses || '');
+  if ((cfg.walletAddresses || '') !== prevWallets) {
+    S.txMarkers = [];
+    S.txMarkersFor = '';
+    S.txMarkersRetryAt = 0;
+    if (profileVisible()) renderPortfolioChart();
+    loadTxMarkers();
+  }
   restartPolling();
   scheduleFromLive(S.live);
 }
@@ -1105,6 +1117,137 @@ function renderHistoryCharts() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Portfolio chart transaction markers
+// ---------------------------------------------------------------------------
+const TX_MARKER_DAY_ZERO = 1575331200;
+const TX_MARKER_SECS_PER_DAY = 86400;
+const TX_MARKER_MAX_PAGES = 10;
+const TX_MARKER_RETRY_MS = 30000;
+const TX_MARKER_KINDS = ['received', 'sent', 'buy', 'sell'];
+const TX_MARKER_STYLE = {
+  received: { label: 'Received', color: '#00b7eb', pointStyle: 'triangle' },
+  buy: { label: 'Buy', color: '#22c55e', pointStyle: 'triangle' },
+  sent: { label: 'Sent', color: '#f59e0b', pointStyle: 'circle' },
+  sell: { label: 'Sell', color: '#ef4444', pointStyle: 'circle' }
+};
+
+const txMarkerDay = ts => Math.max(0, Math.floor((ts - TX_MARKER_DAY_ZERO) / TX_MARKER_SECS_PER_DAY));
+const txMarkerDate = day => new Date((TX_MARKER_DAY_ZERO + day * TX_MARKER_SECS_PER_DAY) * 1000);
+
+function configuredWalletAddresses() {
+  return String(S.cfg?.walletAddresses || '')
+    .split(',')
+    .map(s => s.trim().toLowerCase())
+    .filter(a => ADDR_RE.test(a));
+}
+
+async function loadTxMarkers() {
+  const addresses = configuredWalletAddresses();
+  const sig = addresses.join(',');
+  if (S.txMarkersLoading || sig === S.txMarkersFor || Date.now() < S.txMarkersRetryAt) return;
+  if (!addresses.length) {
+    S.txMarkers = [];
+    S.txMarkersFor = sig;
+    if (profileVisible()) renderPortfolioChart();
+    return;
+  }
+  S.txMarkersLoading = true;
+  const seen = new Set();
+  const markers = [];
+  const render = () => { if (profileVisible()) renderPortfolioChart(); };
+  try {
+    for (const addr of addresses) {
+      let cursor = null;
+      for (let page = 0; page < TX_MARKER_MAX_PAGES; page++) {
+        const qs = new URLSearchParams({ address: addr });
+        if (cursor) qs.set('cursor', cursor);
+        let res;
+        try {
+          res = await fetch(`/api/wallet-transactions?${qs}`);
+        } catch {
+          break;
+        }
+        if (res.status === 503) {
+          S.txMarkersRetryAt = Date.now() + TX_MARKER_RETRY_MS;
+          S.txMarkersFor = '';
+          S.txMarkers = markers;
+          setTimeout(() => { if (profileVisible()) loadTxMarkers(); }, TX_MARKER_RETRY_MS + 500);
+          return;
+        }
+        if (!res.ok) break;
+        const data = await res.json();
+        for (const tx of data.transactions || []) {
+          if (!tx || seen.has(tx.tx_hash)) continue;
+          seen.add(tx.tx_hash);
+          if (!TX_MARKER_KINDS.includes(tx.kind) || !(Number(tx.hex_amount) > 0)) continue;
+          markers.push({
+            day: txMarkerDay(Number(tx.timestamp) || 0),
+            kind: tx.kind,
+            hexAmount: Number(tx.hex_amount) || 0,
+            hexValueUsd: Number(tx.hex_value_usd) || 0,
+            timestamp: Number(tx.timestamp) || 0
+          });
+        }
+        render();
+        cursor = data.next_cursor || null;
+        if (!cursor) break;
+      }
+    }
+    markers.sort((a, b) => a.timestamp - b.timestamp);
+    S.txMarkers = markers;
+    S.txMarkersFor = sig;
+  } finally {
+    S.txMarkersLoading = false;
+    render();
+  }
+}
+
+function buildPortfolioDatasets(rows) {
+  const valueByDay = new Map(rows.map(r => [r.day, r.value]));
+  const days = rows.map(r => r.day);
+  const valueAtDay = day => {
+    if (valueByDay.has(day)) return valueByDay.get(day);
+    let lo = 0, hi = days.length - 1, ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (days[mid] <= day) { ans = mid; lo = mid + 1; } else { hi = mid - 1; }
+    }
+    return ans >= 0 ? rows[ans].value : undefined;
+  };
+  const visible = S.txMarkers.filter(m => m.day >= S.historicalStartDay && valueAtDay(m.day) !== undefined);
+  const datasets = [{
+    label: 'Portfolio Value',
+    data: rows.map(r => ({ x: r.day, y: r.value })),
+    borderColor: '#00b7eb',
+    backgroundColor: 'rgba(0,183,235,0.15)',
+    borderWidth: 3,
+    tension: 0.25,
+    fill: true,
+    pointRadius: 0,
+    pointHoverRadius: 5,
+    spanGaps: true
+  }];
+  for (const kind of TX_MARKER_KINDS) {
+    const style = TX_MARKER_STYLE[kind];
+    const points = visible
+      .filter(m => m.kind === kind)
+      .map(m => ({ x: m.day, y: valueAtDay(m.day), marker: m }));
+    if (!points.length) continue;
+    datasets.push({
+      type: 'scatter',
+      label: style.label,
+      data: points,
+      backgroundColor: style.color,
+      borderColor: style.color,
+      pointRadius: 6,
+      pointHoverRadius: 8,
+      pointStyle: style.pointStyle
+    });
+  }
+  return datasets;
+}
+
 function renderPortfolioChart() {
   if (!window.Chart || !S.hexjson.length) return;
   const rows = [...S.hexjson]
@@ -1135,30 +1278,49 @@ function renderPortfolioChart() {
 
   const canvas = $('historicalValueChart');
   if (!canvas) return;
-  const labels = rows.map(r => r.day);
-  const values = rows.map(r => r.value);
+  const datasets = buildPortfolioDatasets(rows);
 
   if (S.charts.historicalValueChart) {
     const c = S.charts.historicalValueChart;
-    c.data.labels = labels;
-    c.data.datasets[0].data = values;
+    c.data.datasets = datasets;
     c.update('none');
   } else {
     const o = baseChartOptions();
+    o.scales.x.type = 'linear';
+    o.scales.x.ticks.precision = 0;
     o.scales.x.title = { display: true, text: 'Day', color: '#9ca3af' };
     o.scales.y.title = { display: true, text: 'Portfolio Value', color: '#9ca3af' };
     o.scales.y.ticks.callback = v => usd(v, 0);
-    o.plugins.tooltip.callbacks = { label: ctx => usd(ctx.parsed.y, 0) };
+    o.interaction = { mode: 'nearest', intersect: false };
+    o.plugins.legend = {
+      display: true,
+      labels: { color: '#9ca3af', usePointStyle: true, boxWidth: 8, boxHeight: 8 }
+    };
+    o.plugins.tooltip.filter = item => item.dataset.type !== 'scatter';
+    o.plugins.tooltip.callbacks = {
+      title: items => {
+        const item = items[0];
+        if (!item) return '';
+        const day = item.parsed.x;
+        const date = txMarkerDate(day).toLocaleDateString(undefined, { dateStyle: 'medium' });
+        return `Day ${day} · ${date}`;
+      },
+      label: ctx => {
+        const day = ctx.parsed.x;
+        const lines = [`Portfolio Value: ${usd(ctx.parsed.y, 0)}`];
+        for (const m of S.txMarkers) {
+          if (m.day !== day) continue;
+          const style = TX_MARKER_STYLE[m.kind];
+          const inflow = m.kind === 'received' || m.kind === 'buy';
+          const usdPart = m.hexValueUsd > 0 ? ` (${usd(m.hexValueUsd, 2)})` : '';
+          lines.push(`${style.label}: ${inflow ? '+' : '−'}${fmt(m.hexAmount, 2)} HEX${usdPart}`);
+        }
+        return lines;
+      }
+    };
     S.charts.historicalValueChart = new Chart(canvas.getContext('2d'), {
       type: 'line',
-      data: {
-        labels,
-        datasets: [{
-          label: 'Portfolio Value', data: values, borderColor: '#00b7eb',
-          backgroundColor: 'rgba(0,183,235,0.15)', borderWidth: 3, tension: 0.25,
-          fill: true, pointRadius: 0, pointHoverRadius: 5, spanGaps: true
-        }]
-      },
+      data: { datasets },
       options: o
     });
   }
@@ -1587,6 +1749,7 @@ document.addEventListener('DOMContentLoaded', () => {
       loadLiveChart();
     } else if (btn.dataset.tab === 'profile') {
       renderPortfolioChart();
+      loadTxMarkers();
     } else if (btn.dataset.tab === 'settings') {
       loadStatus();
     }
