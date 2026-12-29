@@ -120,6 +120,9 @@ fn word_u64(s: &str, i: usize) -> Result<u64, String> {
     Ok(v.0[0])
 }
 fn word_f64(s: &str, i: usize) -> Result<f64, String> { Ok(word_u256(s, i)?.to_f64()) }
+fn word_u128(s: &str, i: usize) -> Result<u128, String> {
+    word_u256(s, i)?.to_u128().ok_or_else(|| format!("word {i} overflows u128"))
+}
 fn pad32(a: &str) -> String { format!("{:0>64}", strip0x(a).to_lowercase()) }
 fn calldata(sel: &str, args: &[String]) -> String {
     let mut s = format!("0x{sel}");
@@ -169,8 +172,16 @@ impl U256 {
         }
         Ok(Self(limbs))
     }
+    /// Lossy conversion to f64. Exact only for values ≤ 2^53;
+    /// larger values lose integer precision. Use `to_u128` for
+    /// exact arithmetic when the value fits in 128 bits.
     fn to_f64(self) -> f64 {
         self.0.iter().enumerate().map(|(i, l)| (*l as f64) * 2f64.powi(64 * i as i32)).sum()
+    }
+    /// Exact conversion to u128, or None if the value exceeds 128 bits.
+    fn to_u128(self) -> Option<u128> {
+        if self.0[2] != 0 || self.0[3] != 0 { return None; }
+        Some((self.0[1] as u128) << 64 | self.0[0] as u128)
     }
 }
 fn parse_hex_u64(s: &str) -> Result<u64, HexParseError> {
@@ -1094,7 +1105,12 @@ async fn fetch_wallet_balances(state: &AppState, addrs: &[String]) -> Result<f64
     if addrs.is_empty() { return Ok(0.0); }
     let calls: Vec<Call> = addrs.iter().map(|a| balance_call(a)).collect();
     let res = eth_calls(state, None, &calls).await?;
-    Ok(res.iter().flatten().filter_map(|s| word_f64(s, 0).ok()).sum::<f64>() / HEARTS_PER_HEX)
+    let mut total: u128 = 0;
+    for s in res.iter().flatten() {
+        total = total.checked_add(word_u128(s, 0)?)
+            .ok_or("balance sum overflows u128")?;
+    }
+    Ok(total as f64 / HEARTS_PER_HEX)
 }
 async fn fetch_wallet_miners(state: &AppState, addrs: &[String]) -> (Vec<Miner>, HashSet<String>) {
     let mut ok_addrs = HashSet::new();
