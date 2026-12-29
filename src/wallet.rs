@@ -137,92 +137,6 @@ pub(crate) async fn fetch_wallet_miners(
 // HISTORICAL MINER DISCOVERY VIA BLOCKSCOUT
 // ============================================================
 
-#[derive(Clone, Debug)]
-pub(crate) struct BlockscoutTx {
-    pub(crate) hash: String,
-    pub(crate) timestamp: u64,
-    pub(crate) from: String,
-    pub(crate) to: String,
-    pub(crate) input: String,
-}
-
-pub(crate) fn parse_blockscout_tx(v: &serde_json::Value) -> Option<BlockscoutTx> {
-    let hash = v.get("hash")?.as_str()?.to_lowercase();
-    if hash.len() != 66 || !hash[2..].chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    let ts = v.get("timestamp")?.as_str()?.parse::<Timestamp>().ok()?;
-    let timestamp = ts.as_second().max(0) as u64;
-    let from = v
-        .pointer("/from/hash")
-        .and_then(|x| x.as_str())
-        .unwrap_or("")
-        .to_lowercase();
-    let to = v
-        .pointer("/to/hash")
-        .and_then(|x| x.as_str())
-        .unwrap_or("")
-        .to_lowercase();
-    let input = v
-        .get("input")
-        .and_then(|x| x.as_str())
-        .unwrap_or("0x")
-        .to_string();
-    Some(BlockscoutTx {
-        hash,
-        timestamp,
-        from,
-        to,
-        input,
-    })
-}
-
-pub(crate) async fn fetch_all_wallet_txs(
-    state: &AppState,
-    addr: &str,
-    max_pages: usize,
-) -> Vec<BlockscoutTx> {
-    let mut txs = Vec::new();
-    let mut cursor: Option<String> = None;
-    for _ in 0..max_pages {
-        if state.shutdown.is_cancelled() {
-            break;
-        }
-        let mut path = format!("/addresses/{addr}/transactions");
-        if let Some(c) = &cursor {
-            let q = cursor_to_query(c);
-            if !q.is_empty() {
-                path.push('?');
-                path.push_str(&q);
-            }
-        }
-        let Ok(v) = blockscout_get(state, &path).await else {
-            break;
-        };
-        let items = v
-            .get("items")
-            .and_then(|i| i.as_array())
-            .cloned()
-            .unwrap_or_default();
-        for it in &items {
-            if let Some(tx) = parse_blockscout_tx(it) {
-                txs.push(tx);
-            }
-        }
-        if items.len() < 50 {
-            break;
-        }
-        cursor = v
-            .get("next_page_params")
-            .filter(|n| !n.is_null())
-            .and_then(encode_cursor);
-        if cursor.is_none() {
-            break;
-        }
-    }
-    txs
-}
-
 pub(crate) fn day_to_date(d: u64) -> String {
     let ts = Timestamp::from_second(HEX_DAY_ZERO_UNIX + d as i64 * SECS_PER_DAY as i64)
         .unwrap_or(Timestamp::UNIX_EPOCH);
@@ -247,6 +161,15 @@ pub(crate) fn parse_stake_input(input: &str) -> Option<(f64, u64, u64, bool)> {
     Some((amount, start_day, end_day, auto_stake))
 }
 
+pub(crate) async fn fetch_tx_input(state: &AppState, tx_hash: &str) -> Option<String> {
+    let v = blockscout_get(state, &format!("/transactions/{tx_hash}"))
+        .await
+        .ok()?;
+    v.get("input")
+        .and_then(|x| x.as_str())
+        .map(|s| s.to_string())
+}
+
 pub(crate) async fn fetch_historical_miners(state: &AppState, addr: &str) -> Vec<Miner> {
     {
         let cache = state.historical_miners_cache.read().await;
@@ -256,35 +179,87 @@ pub(crate) async fn fetch_historical_miners(state: &AppState, addr: &str) -> Vec
             }
         }
     }
-    let txs = fetch_all_wallet_txs(state, addr, 20).await;
     let mut miners = Vec::new();
     let mut seen_keys = HashSet::new();
-    for tx in txs {
-        if tx.to != HEX_CONTRACT {
-            continue;
+    let mut seen_tx = HashSet::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..10 {
+        if state.shutdown.is_cancelled() {
+            break;
         }
-        if let Some((amount, start_day, end_day, auto_stake)) = parse_stake_input(&tx.input) {
-            if amount <= 0.0 || start_day == 0 || end_day == 0 || end_day <= start_day {
+        let mut path =
+            format!("/addresses/{addr}/token-transfers?type=ERC-20&token={HEX_CONTRACT}");
+        if let Some(c) = &cursor {
+            let q = cursor_to_query(c);
+            if !q.is_empty() {
+                path.push('&');
+                path.push_str(&q);
+            }
+        }
+        let Ok(v) = blockscout_get(state, &path).await else {
+            break;
+        };
+        let items = v
+            .get("items")
+            .and_then(|i| i.as_array())
+            .cloned()
+            .unwrap_or_default();
+        for it in &items {
+            let Some(tx_hash) = it.get("tx_hash").and_then(|x| x.as_str()) else {
+                continue;
+            };
+            let to = it
+                .pointer("/to/hash")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_lowercase();
+            let from = it
+                .pointer("/from/hash")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_lowercase();
+            if to != HEX_CONTRACT || from != addr {
                 continue;
             }
-            let key = (addr.to_string(), start_day, end_day);
-            if !seen_keys.insert(key) {
+            if !seen_tx.insert(tx_hash.to_lowercase()) {
                 continue;
             }
-            let start_date = day_to_date(start_day);
-            let end_date = day_to_date(end_day);
-            miners.push(Miner {
-                id: None,
-                address: addr.to_string(),
-                stake_id: None,
-                start_date,
-                end_date,
-                t_shares: 0.0,
-                staked_hex: amount / HEARTS_PER_HEX,
-                auto_stake,
-                ended_on_chain: false,
-                status: Some("completed".into()),
-            });
+            let Some(input) = fetch_tx_input(state, tx_hash).await else {
+                continue;
+            };
+            if let Some((amount, start_day, end_day, auto_stake)) = parse_stake_input(&input) {
+                if amount <= 0.0 || start_day == 0 || end_day == 0 || end_day <= start_day {
+                    continue;
+                }
+                let key = (addr.to_string(), start_day, end_day);
+                if !seen_keys.insert(key) {
+                    continue;
+                }
+                let start_date = day_to_date(start_day);
+                let end_date = day_to_date(end_day);
+                miners.push(Miner {
+                    id: None,
+                    address: addr.to_string(),
+                    stake_id: None,
+                    start_date,
+                    end_date,
+                    t_shares: 0.0,
+                    staked_hex: amount / HEARTS_PER_HEX,
+                    auto_stake,
+                    ended_on_chain: false,
+                    status: Some("completed".into()),
+                });
+            }
+        }
+        if items.len() < 50 {
+            break;
+        }
+        cursor = v
+            .get("next_page_params")
+            .filter(|n| !n.is_null())
+            .and_then(encode_cursor);
+        if cursor.is_none() {
+            break;
         }
     }
     {
