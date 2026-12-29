@@ -6,15 +6,15 @@ mod tasks;
 mod types;
 mod wallet;
 
-use axum::routing::{get, post};
 use axum::Router;
+use axum::routing::{get, post};
 use reqwest::Client;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-use tokio::sync::{broadcast, mpsc, Mutex, Notify, RwLock};
+use tokio::sync::{Mutex, Notify, RwLock, broadcast, mpsc};
 use tokio_util::sync::CancellationToken;
 use tower_http::compression::CompressionLayer;
 use tracing::info;
@@ -28,24 +28,34 @@ use wallet::*;
 
 #[tokio::main]
 async fn main() {
-    let level = std::env::var("RUST_LOG").ok()
-       .and_then(|s| s.parse::<tracing::Level>().ok())
-       .unwrap_or(tracing::Level::INFO);
+    let level = std::env::var("RUST_LOG")
+        .ok()
+        .and_then(|s| s.parse::<tracing::Level>().ok())
+        .unwrap_or(tracing::Level::INFO);
     tracing_subscriber::fmt().with_max_level(level).init();
-    tokio::fs::create_dir_all(data_dir()).await.expect("cannot create data dir");
+    tokio::fs::create_dir_all(data_dir())
+        .await
+        .expect("cannot create data dir");
 
     let initial_config = sanitize_config(
-        tokio::fs::read_to_string(config_path()).await.ok()
-            .and_then(|c| serde_json::from_str(&c).ok()).unwrap_or_default());
-    let raw_miners: Vec<Miner> = tokio::fs::read_to_string(miners_path()).await.ok()
-        .and_then(|c| serde_json::from_str(&c).ok()).unwrap_or_default();
+        tokio::fs::read_to_string(config_path())
+            .await
+            .ok()
+            .and_then(|c| serde_json::from_str(&c).ok())
+            .unwrap_or_default(),
+    );
+    let raw_miners: Vec<Miner> = tokio::fs::read_to_string(miners_path())
+        .await
+        .ok()
+        .and_then(|c| serde_json::from_str(&c).ok())
+        .unwrap_or_default();
     let (initial_miners, next_id) = normalize_miners(raw_miners);
 
     let roots: Vec<reqwest::Certificate> = webpki_root_certs::TLS_SERVER_ROOT_CERTS
         .iter()
         .filter_map(|cert| reqwest::Certificate::from_der(cert.as_ref()).ok())
         .collect();
-    
+
     let client = Client::builder()
         .tls_certs_only(roots)
         .timeout(Duration::from_secs(20))
@@ -54,7 +64,8 @@ async fn main() {
         .pool_idle_timeout(Duration::from_secs(90))
         .tcp_keepalive(Duration::from_secs(30))
         .user_agent(concat!("hextrack/", env!("CARGO_PKG_VERSION")))
-        .build().unwrap();
+        .build()
+        .unwrap();
 
     let (ptx, prx) = mpsc::unbounded_channel();
     let (etx, _) = broadcast::channel(256);
@@ -62,13 +73,16 @@ async fn main() {
     let shutdown = CancellationToken::new();
 
     let state = Arc::new(AppState {
-        client, rpc: RpcPool::new(),
+        client,
+        rpc: RpcPool::new(),
         config: RwLock::new(initial_config),
         live_data: RwLock::new(LiveData::default()),
         hex_json: RwLock::new(Arc::<[HexJsonEntry]>::from(Vec::new())),
         miners: RwLock::new(initial_miners),
         status: RwLock::new(Status::default()),
-        events: etx, config_tx: ctx, backfill: Arc::new(Notify::new()),
+        events: etx,
+        config_tx: ctx,
+        backfill: Arc::new(Notify::new()),
         hex_json_version: AtomicU64::new(1),
         config_version: AtomicU64::new(1),
         miners_version: AtomicU64::new(1),
@@ -88,11 +102,24 @@ async fn main() {
     });
 
     {
-        let code = rpc_call(&state, "eth_getCode", serde_json::json!([MULTICALL3, "latest"])).await;
-        let has = code.ok().and_then(|v| v.as_str().map(|s| strip0x(s).len() > 2)).unwrap_or(false);
+        let code = rpc_call(
+            &state,
+            "eth_getCode",
+            serde_json::json!([MULTICALL3, "latest"]),
+        )
+        .await;
+        let has = code
+            .ok()
+            .and_then(|v| v.as_str().map(|s| strip0x(s).len() > 2))
+            .unwrap_or(false);
         state.multicall.store(has, Ordering::Relaxed);
-        if let Ok(Some(t0)) = eth_calls(&state, None, &[call(USDC_HEX_PAIR, calldata(SEL_TOKEN0, &[]))])
-            .await.map(|mut v| v.pop().flatten())
+        if let Ok(Some(t0)) = eth_calls(
+            &state,
+            None,
+            &[call(USDC_HEX_PAIR, calldata(SEL_TOKEN0, &[]))],
+        )
+        .await
+        .map(|mut v| v.pop().flatten())
         {
             if let Ok(w) = word(&t0, 0) {
                 let is_hex = strip0x(w).to_lowercase().ends_with(strip0x(HEX_CONTRACT));
@@ -117,7 +144,10 @@ async fn main() {
         .route("/api/live-chart", get(handle_live_chart))
         .route("/api/hexjson", get(handle_hex_json))
         .route("/api/miners", get(handle_miners))
-        .route("/api/config", get(handle_get_config).post(handle_post_config))
+        .route(
+            "/api/config",
+            get(handle_get_config).post(handle_post_config),
+        )
         .route("/api/add-miner", post(handle_add_miner))
         .route("/api/end-miner", post(handle_end_miner))
         .route("/api/delete-miner", post(handle_delete_miner))
@@ -130,16 +160,26 @@ async fn main() {
         .with_state(state.clone());
 
     let addr: SocketAddr = std::env::var("HEXTRACK_BIND")
-        .ok().and_then(|s| s.parse().ok())
+        .ok()
+        .and_then(|s| s.parse().ok())
         .unwrap_or_else(|| SocketAddr::from(([0, 0, 0, 0], 5555)));
     info!("⬢ HEXTRACK v{} -> {addr} ⬢", env!("CARGO_PKG_VERSION"));
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
-    axum::serve(listener, app).with_graceful_shutdown({
-        let sd = shutdown.clone();
-        async move { let _ = tokio::signal::ctrl_c().await; info!("Shutdown requested"); sd.cancel(); }
-    }).await.unwrap();
+    axum::serve(listener, app)
+        .with_graceful_shutdown({
+            let sd = shutdown.clone();
+            async move {
+                let _ = tokio::signal::ctrl_c().await;
+                info!("Shutdown requested");
+                sd.cancel();
+            }
+        })
+        .await
+        .unwrap();
 
-    for t in tasks { let _ = tokio::time::timeout(Duration::from_secs(5), t).await; }
+    for t in tasks {
+        let _ = tokio::time::timeout(Duration::from_secs(5), t).await;
+    }
     drop(state);
     let _ = tokio::time::timeout(Duration::from_secs(10), writer).await;
     info!("Shutdown complete");
