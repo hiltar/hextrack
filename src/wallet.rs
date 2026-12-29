@@ -648,45 +648,91 @@ pub(crate) async fn fetch_tx_other_side(
     other_side_from(&list, wallet, hex_inflow)
 }
 
+fn parse_gas_num(v: Option<&serde_json::Value>) -> f64 {
+    v.and_then(|x| x.as_f64())
+        .or_else(|| {
+            v.and_then(|x| x.as_str()).and_then(|s| {
+                let t = strip0x(s);
+                u64::from_str_radix(t, 16)
+                    .ok()
+                    .map(|n| n as f64)
+                    .or_else(|| s.parse().ok())
+            })
+        })
+        .unwrap_or(0.0)
+}
+
+async fn fetch_gas_blockscout(state: &AppState, hash: &str) -> Option<(u64, f64)> {
+    let v = blockscout_get(state, &format!("/transactions/{hash}"))
+        .await
+        .ok()?;
+    let gas_used = parse_gas_num(v.get("gas_used")) as u64;
+    let price = parse_gas_num(v.get("gas_price").or_else(|| v.get("max_fee_per_gas")));
+    if gas_used > 0 || price > 0.0 {
+        Some((gas_used, price))
+    } else {
+        None
+    }
+}
+
 pub(crate) async fn fetch_receipt_gas(
     state: &AppState,
     hashes: &[String],
 ) -> HashMap<String, (u64, f64)> {
-    let reqs: Vec<serde_json::Value> = hashes
-        .iter()
-        .enumerate()
-        .map(|(i, h)| {
-            serde_json::json!({
-                "jsonrpc": "2.0", "id": i, "method": "eth_getTransactionReceipt", "params": [h]
-            })
-        })
-        .collect();
-    let Ok(resp) = rpc_batch(state, reqs).await else {
-        return HashMap::new();
-    };
     let mut out = HashMap::with_capacity(hashes.len());
-    for item in resp {
-        let id = item.get("id").and_then(|v| v.as_u64()).unwrap_or(u64::MAX) as usize;
-        if id >= hashes.len() {
-            continue;
-        }
-        let Some(res) = item.get("result") else {
+    let mut missing: Vec<String> = Vec::new();
+    for chunk in hashes.chunks(10) {
+        let reqs: Vec<serde_json::Value> = chunk
+            .iter()
+            .enumerate()
+            .map(|(i, h)| {
+                serde_json::json!({
+                    "jsonrpc": "2.0", "id": i, "method": "eth_getTransactionReceipt", "params": [h]
+                })
+            })
+            .collect();
+        let Ok(resp) = rpc_batch(state, reqs).await else {
+            missing.extend(chunk.iter().cloned());
             continue;
         };
-        let gas_used = res
-            .get("gasUsed")
-            .and_then(|v| v.as_str())
-            .and_then(|s| parse_hex_u64(s).ok())
-            .unwrap_or(0);
-        let price = res
-            .get("effectiveGasPrice")
-            .or_else(|| res.get("gasPrice"))
-            .and_then(|v| v.as_str())
-            .and_then(|s| U256::from_hex(s).ok())
-            .map(|u| u.to_f64())
-            .unwrap_or(0.0);
-        if gas_used > 0 || price > 0.0 {
-            out.insert(hashes[id].clone(), (gas_used, price));
+        for item in resp {
+            let id = item.get("id").and_then(|v| v.as_u64()).unwrap_or(u64::MAX) as usize;
+            if id >= chunk.len() {
+                continue;
+            }
+            let Some(res) = item.get("result") else {
+                missing.push(chunk[id].clone());
+                continue;
+            };
+            let gas_used = res
+                .get("gasUsed")
+                .and_then(|v| v.as_str())
+                .and_then(|s| parse_hex_u64(s).ok())
+                .unwrap_or(0);
+            let price = res
+                .get("effectiveGasPrice")
+                .or_else(|| res.get("gasPrice"))
+                .and_then(|v| v.as_str())
+                .and_then(|s| U256::from_hex(s).ok())
+                .map(|u| u.to_f64())
+                .unwrap_or(0.0);
+            if gas_used > 0 || price > 0.0 {
+                out.insert(chunk[id].clone(), (gas_used, price));
+            } else {
+                missing.push(chunk[id].clone());
+            }
+        }
+    }
+    if !missing.is_empty() {
+        let futs: Vec<_> = missing
+            .iter()
+            .map(|h| async move { (h.clone(), fetch_gas_blockscout(state, h).await) })
+            .collect();
+        let mut st = stream::iter(futs).buffer_unordered(TX_DETAIL_CONCURRENCY);
+        while let Some((h, gas)) = st.next().await {
+            if let Some(g) = gas {
+                out.insert(h, g);
+            }
         }
     }
     out

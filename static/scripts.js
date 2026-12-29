@@ -994,10 +994,10 @@ function initTransactionHistory() {
       ? `<span class="tx-other">for ${num.format(tx.other_amount)} ${esc(tx.other.symbol)}</span>` : "";
     const feePls = tx.gas_fee_pls > 0
       ? `${tx.gas_fee_pls.toLocaleString(undefined, { maximumFractionDigits: 8 })} PLS (${usdFine.format(tx.gas_fee_usd)})`
-      : "n/a";
+      : "";
     const gasBits = [
-      tx.gas_used ? `${tx.gas_used.toLocaleString()} gas` : "",
-      `fee ${feePls}`,
+      tx.gas_used > 0 ? `${tx.gas_used.toLocaleString()} gas` : "",
+      feePls ? `fee ${feePls}` : "",
     ].filter(Boolean).join(" · ");
 
     el.innerHTML = `
@@ -1012,7 +1012,7 @@ function initTransactionHistory() {
         ${other}
       </div>
       <div class="tx-row-meta">
-        <span>${gasBits}</span>
+        ${gasBits ? `<span>${gasBits}</span>` : ""}
         <a href="https://scan.pulsechain.com/tx/${esc(tx.tx_hash)}" target="_blank" 
            rel="noopener noreferrer">${esc(tx.tx_hash.slice(0, 10))}…${esc(tx.tx_hash.slice(-6))}</a>
       </div>`;
