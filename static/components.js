@@ -557,7 +557,7 @@ customElements.define('skeleton-card', SkeletonCard);
 // Slotted content stays in light DOM so getElementById() continues to work.
 // ---------------------------------------------------------------------------
 class SettingsCard extends HTMLElement {
-  static get observedAttributes() { return ['title']; }
+  static get observedAttributes() { return ['heading']; }
 
   constructor() {
     super();
@@ -568,7 +568,7 @@ class SettingsCard extends HTMLElement {
   attributeChangedCallback() { this.render(); }
 
   render() {
-    const title = this.getAttribute('title') || '';
+    const title = this.getAttribute('heading') || '';
 
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES + `
@@ -609,7 +609,7 @@ customElements.define('settings-card', SettingsCard);
 // Slotted content stays in light DOM so canvas/IDs remain accessible.
 // ---------------------------------------------------------------------------
 class ChartCard extends HTMLElement {
-  static get observedAttributes() { return ['title']; }
+  static get observedAttributes() { return ['heading']; }
 
   constructor() {
     super();
@@ -620,7 +620,7 @@ class ChartCard extends HTMLElement {
   attributeChangedCallback() { this.render(); }
 
   render() {
-    const title = this.getAttribute('title') || '';
+    const title = this.getAttribute('heading') || '';
 
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES + `
@@ -656,7 +656,7 @@ customElements.define('chart-card', ChartCard);
 // Usage: <app-modal title="Confirm"> ...body... <button slot="footer">OK</button> </app-modal>
 // ---------------------------------------------------------------------------
 class AppModal extends HTMLElement {
-  static get observedAttributes() { return ['title', 'open']; }
+  static get observedAttributes() { return ['heading', 'open']; }
 
   constructor() {
     super();
@@ -677,7 +677,7 @@ class AppModal extends HTMLElement {
   }
 
   render() {
-    const title = this.getAttribute('title') || '';
+    const title = this.getAttribute('heading') || '';
     const isOpen = this.hasAttribute('open');
 
     this.shadowRoot.innerHTML = `
@@ -864,7 +864,7 @@ customElements.define('filter-tabs', FilterTabs);
 // Usage: <live-chart-panel title="Live Chart"> ...controls, stats, canvas, legend... </live-chart-panel>
 // ---------------------------------------------------------------------------
 class LiveChartPanel extends HTMLElement {
-  static get observedAttributes() { return ['title']; }
+  static get observedAttributes() { return ['heading']; }
 
   constructor() {
     super();
@@ -875,7 +875,7 @@ class LiveChartPanel extends HTMLElement {
   attributeChangedCallback() { this.render(); }
 
   render() {
-    const title = this.getAttribute('title') || '';
+    const title = this.getAttribute('heading') || '';
 
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES + `
@@ -909,7 +909,7 @@ customElements.define('live-chart-panel', LiveChartPanel);
 // Usage: <portfolio-panel title="Historical Portfolio Value"> ...controls, stats, canvas... </portfolio-panel>
 // ---------------------------------------------------------------------------
 class PortfolioPanel extends HTMLElement {
-  static get observedAttributes() { return ['title']; }
+  static get observedAttributes() { return ['heading']; }
 
   constructor() {
     super();
@@ -920,7 +920,7 @@ class PortfolioPanel extends HTMLElement {
   attributeChangedCallback() { this.render(); }
 
   render() {
-    const title = this.getAttribute('title') || '';
+    const title = this.getAttribute('heading') || '';
 
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES + `

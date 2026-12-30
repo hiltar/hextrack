@@ -113,7 +113,7 @@ function showNotification(message, type = 'success') {
 function showConfirmModal(title, message) {
   return new Promise(resolve => {
     const modal = document.createElement('app-modal');
-    modal.setAttribute('title', title);
+    modal.setAttribute('heading', title);
 
     const body = document.createElement('p');
     body.textContent = message;
@@ -1195,6 +1195,18 @@ function renderHistoryCharts() {
       S.charts[id].data.labels = labels;
       S.charts[id].data.datasets[0].data = values;
       S.charts[id].data.datasets[0].backgroundColor = gradient;
+      S.charts[id].options.plugins.tooltip.callbacks = {
+        title: (items) => {
+          if (!items.length) return '';
+          return `Day ${items[0].label}`;
+        },
+        label: (ctx) => {
+          const v = ctx.parsed.y;
+          if (field === 'pricePulseX') return usd(v, 5);
+          if (field === 'payoutPerTshareHEX') return `${fmt(v, 4)} HEX`;
+          return `${fmt(v, 0)} HEX`;
+        }
+      };
       S.charts[id].update();
     } else {
       S.charts[id] = new Chart(ctx, {
@@ -1216,7 +1228,22 @@ function renderHistoryCharts() {
             borderWidth: 2
           }]
         },
-        options: baseChartOptions()
+        options: (() => {
+          const opts = baseChartOptions();
+          opts.plugins.tooltip.callbacks = {
+            title: (items) => {
+              if (!items.length) return '';
+              return `Day ${items[0].label}`;
+            },
+            label: (ctx) => {
+              const v = ctx.parsed.y;
+              if (field === 'pricePulseX') return usd(v, 5);
+              if (field === 'payoutPerTshareHEX') return `${fmt(v, 4)} HEX`;
+              return `${fmt(v, 0)} HEX`;
+            }
+          };
+          return opts;
+        })()
       });
     }
   });
@@ -1541,8 +1568,7 @@ function renderPortfolioChart() {
     o.scales.y.ticks.callback = v => usd(v, 0);
     o.interaction = { mode: 'nearest', intersect: false };
     o.plugins.legend = {
-      display: true,
-      labels: { color: '#9ca3af', usePointStyle: true, boxWidth: 8, boxHeight: 8 }
+      display: false
     };
     o.plugins.tooltip.filter = item => item.dataset.type !== 'scatter';
     o.plugins.tooltip.callbacks = {
@@ -1555,7 +1581,7 @@ function renderPortfolioChart() {
       },
       label: ctx => {
         const day = Math.round(ctx.parsed.x);
-        const lines = [`Portfolio Value: ${usd(ctx.parsed.y, 0)}`];
+        const lines = [usd(ctx.parsed.y, 0)];
         for (const m of S.txMarkers) {
           if (m.day !== day) continue;
           const style = TX_MARKER_STYLE[m.kind];
