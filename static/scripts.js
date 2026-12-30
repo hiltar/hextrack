@@ -1005,8 +1005,11 @@ function renderMiners() {
 }
 
 async function refreshMiners() {
-  S.minersLoading = true;
-  renderMiners();
+  const showSkeleton = S.minersLoading && S.miners.length === 0;
+  if (showSkeleton) {
+    S.minersLoading = true;
+    renderMiners();
+  }
   try {
     const r = await fetch('/api/miners', { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -2121,7 +2124,9 @@ async function initialLoad() {
 
   if (miners.status === 'fulfilled' && Array.isArray(miners.value)) {
     S.miners = miners.value;
+    S.minersLoading = false;
   } else {
+    S.minersLoading = false;
     showNotification('Could not load miners', 'danger');
   }
 
