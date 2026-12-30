@@ -537,37 +537,142 @@ function saveConfigSection(section, btn) {
   })();
 }
 
-function saveFrequency() {
+// ---------------------------------------------------------------------------
+// Form validation helpers
+// ---------------------------------------------------------------------------
+function setFieldError(inputId, message) {
+  const input = $(inputId);
+  if (!input) return;
+  input.classList.toggle('is-invalid', !!message);
+  input.classList.toggle('is-valid', !message && input.value !== '');
+  input.setAttribute('aria-invalid', message ? 'true' : 'false');
+  
+  let errorEl = input.parentElement?.querySelector('.form-error');
+  if (message) {
+    if (!errorEl) {
+      errorEl = document.createElement('p');
+      errorEl.className = 'form-error';
+      input.parentElement?.appendChild(errorEl);
+    }
+    errorEl.textContent = message;
+    errorEl.hidden = false;
+  } else if (errorEl) {
+    errorEl.hidden = true;
+  }
+}
+
+function clearFieldError(inputId) {
+  setFieldError(inputId, '');
+}
+
+function validateFrequency() {
   const v = parseInt($('frequency')?.value, 10);
-  if (!(v >= 1 && v <= 1440)) return showNotification('Frequency must be 1–1440 minutes', 'danger');
-  saveConfigSection('frequency', $('save-frequency-btn'));
+  if (!(v >= 1 && v <= 1440)) {
+    setFieldError('frequency', 'Must be between 1 and 1440 minutes');
+    return false;
+  }
+  clearFieldError('frequency');
+  return true;
 }
-function saveLiquidHEX() {
+
+function validateLiquidHEX() {
   const v = parseFloat($('liquid-hex')?.value);
-  if (!(v >= 0)) return showNotification('Liquid HEX must be ≥ 0', 'danger');
-  saveConfigSection('liquid', $('save-liquid-btn'));
+  if (isNaN(v) || v < 0) {
+    setFieldError('liquid-hex', 'Must be a non-negative number');
+    return false;
+  }
+  clearFieldError('liquid-hex');
+  return true;
 }
-function saveHistoricalStartDay() {
+
+function validateHistoricalStartDay() {
   const v = parseInt($('hist-start-day')?.value, 10);
-  if (!(v >= 1)) return showNotification('Start day must be ≥ 1', 'danger');
-  saveConfigSection('historical', $('save-hist-btn'));
+  if (!(v >= 1)) {
+    setFieldError('hist-start-day', 'Must be ≥ 1');
+    return false;
+  }
+  clearFieldError('hist-start-day');
+  return true;
 }
-function saveWalletSettings() {
+
+function validateWalletAddresses() {
   const raw = $('wallet-addresses')?.value || '';
   const list = raw.split(',').map(s => s.trim()).filter(Boolean);
   const bad = list.filter(a => !ADDR_RE.test(a));
-  if (bad.length) return showNotification(`Invalid address: ${bad[0]}`, 'danger');
+  if (bad.length) {
+    setFieldError('wallet-addresses', `Invalid address: ${bad[0]}`);
+    return false;
+  }
+  clearFieldError('wallet-addresses');
+  return true;
+}
+
+function validateLiveChartSettings() {
+  const hours = parseFloat($('live-chart-range-hours')?.value);
+  if (!(hours > 0)) {
+    setFieldError('live-chart-range-hours', 'Must be greater than 0');
+    return false;
+  }
+  clearFieldError('live-chart-range-hours');
+  const candle = parseInt($('live-chart-candle-minutes')?.value, 10);
+  if (!(candle >= 1)) {
+    setFieldError('live-chart-candle-minutes', 'Must be ≥ 1 minute');
+    return false;
+  }
+  clearFieldError('live-chart-candle-minutes');
+  return true;
+}
+
+function saveFrequency() {
+  if (!validateFrequency()) return;
+  saveConfigSection('frequency', $('save-frequency-btn'));
+}
+function saveLiquidHEX() {
+  if (!validateLiquidHEX()) return;
+  saveConfigSection('liquid', $('save-liquid-btn'));
+}
+function saveHistoricalStartDay() {
+  if (!validateHistoricalStartDay()) return;
+  saveConfigSection('historical', $('save-hist-btn'));
+}
+function saveWalletSettings() {
+  if (!validateWalletAddresses()) return;
   saveConfigSection('wallet', $('save-wallet-btn'));
 }
 function saveLiveChartSettings() {
-  const hours = parseFloat($('live-chart-range-hours')?.value);
-  if (!(hours > 0)) return showNotification('Time range must be greater than 0', 'danger');
-  const candle = parseInt($('live-chart-candle-minutes')?.value, 10);
-  if (!(candle >= 1)) return showNotification('Candle width must be ≥ 1 minute', 'danger');
+  if (!validateLiveChartSettings()) return;
   saveConfigSection('chart', $('save-live-chart-settings-btn'));
 }
 Object.assign(window, {
   saveFrequency, saveLiquidHEX, saveHistoricalStartDay, saveWalletSettings, saveLiveChartSettings
+});
+
+// Real-time validation on input
+['frequency', 'liquid-hex', 'hist-start-day', 'wallet-addresses', 'live-chart-range-hours', 'live-chart-candle-minutes'].forEach(id => {
+  const el = $(id);
+  if (!el) return;
+  el.addEventListener('input', () => {
+    const validators = {
+      'frequency': validateFrequency,
+      'liquid-hex': validateLiquidHEX,
+      'hist-start-day': validateHistoricalStartDay,
+      'wallet-addresses': validateWalletAddresses,
+      'live-chart-range-hours': validateLiveChartSettings,
+      'live-chart-candle-minutes': validateLiveChartSettings
+    };
+    validators[id]?.();
+  });
+  el.addEventListener('blur', () => {
+    const validators = {
+      'frequency': validateFrequency,
+      'liquid-hex': validateLiquidHEX,
+      'hist-start-day': validateHistoricalStartDay,
+      'wallet-addresses': validateWalletAddresses,
+      'live-chart-range-hours': validateLiveChartSettings,
+      'live-chart-candle-minutes': validateLiveChartSettings
+    };
+    validators[id]?.();
+  });
 });
 
 function updateWalletAddressesUI(addressesStr) {
