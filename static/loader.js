@@ -291,7 +291,7 @@
     /* ---------- interaction ---------- */
     function skip() { if (!done) complete('skip'); }
     const skipTimer = setTimeout(() => root.classList.add('htl-can-skip'), 2600);
-    const maxWaitTimer = setTimeout(() => { if (!done && root.isConnected) complete('timeout'); }, 5 * 60 * 1000);
+    const maxWaitTimer = setTimeout(() => { if (!done && root.isConnected) complete('timeout'); }, 30 * 60 * 1000);
 
     if (el.skip) el.skip.addEventListener('click', skip);
     if (el.retry) el.retry.addEventListener('click', () => {
