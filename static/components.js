@@ -11,44 +11,220 @@
 // Shared CSS custom properties are inherited through shadow DOM boundaries.
 const BASE_STYLES = `
   :host {
-    --bg: #0f1115;
-    --surface: #1a1d23;
-    --surface-hover: #242830;
-    --surface-strong: #2b3039;
-    --text: #e4e6eb;
-    --text-muted: #9ca3af;
-    --text-strong: #f9fafb;
-    --primary: #00b7eb;
-    --primary-hover: #0095c4;
-    --primary-contrast: #04202a;
-    --success: #22c55e;
-    --success-text: #4ade80;
-    --warning: #f59e0b;
-    --warning-text: #fbbf24;
-    --danger: #ef4444;
-    --danger-text: #f87171;
-    --border: #374151;
-    --border-strong: #4b5563;
-    --radius-sm: 6px;
-    --radius: 8px;
-    --radius-lg: 12px;
+    --bg: #080b12;
+    --surface: #111824;
+    --surface-hover: #172131;
+    --surface-strong: #202c3f;
+    --text: #e7edf7;
+    --text-muted: #929fb3;
+    --text-strong: #f8fafc;
+    --primary: #22d3ee;
+    --primary-hover: #67e8f9;
+    --primary-contrast: #06202a;
+    --secondary: #a78bfa;
+    --success: #34d399;
+    --success-text: #6ee7b7;
+    --warning: #fbbf24;
+    --warning-text: #fcd34d;
+    --danger: #fb7185;
+    --danger-text: #fda4af;
+    --border: rgba(148, 163, 184, 0.16);
+    --border-strong: rgba(148, 163, 184, 0.32);
+    --radius-sm: 10px;
+    --radius: 16px;
+    --radius-lg: 24px;
     --radius-pill: 999px;
-    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    --mono-font: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --display-font: "Chakra Petch", Inter, ui-sans-serif, system-ui, sans-serif;
+    --mono-font: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
     display: block;
-    font-family: var(--font);
     color: var(--text);
+    font-family: var(--font);
     box-sizing: border-box;
   }
   *, *::before, *::after { box-sizing: border-box; }
+  button, input, select, textarea { font: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+`;
+
+const COMPONENT_STYLES = `
+  .card, .panel, .chart-card {
+    position: relative;
+    background: linear-gradient(145deg, rgba(23, 33, 49, 0.78), rgba(17, 24, 36, 0.96));
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  }
+  .card { overflow: hidden; }
+  .card:hover { border-color: var(--card-accent, var(--border-strong)); }
+  .card::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--card-accent, var(--primary)), transparent);
+    content: "";
+    opacity: 0.7;
+  }
+  .card.cyan { --card-accent: #22d3ee; }
+  .card.violet { --card-accent: #a78bfa; }
+  .card.blue { --card-accent: #60a5fa; }
+  .card.green { --card-accent: #34d399; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+  .stat-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    color: var(--card-accent, var(--primary));
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+  }
+  .stat-icon svg { width: 18px; height: 18px; }
+  .label, .tshares-label, .date-label {
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .value, .tshares-value {
+    color: var(--text-strong);
+    font-family: var(--display-font);
+    font-variant-numeric: tabular-nums;
+  }
+  .value { font-size: 1.55rem; font-weight: 600; line-height: 1.15; }
+  .subvalue { color: var(--text-muted); font-size: 0.78rem; }
+  .title {
+    margin-bottom: 0.35rem;
+    padding-bottom: 0;
+    color: var(--text-strong);
+    font-family: var(--display-font);
+    font-size: 1.15rem;
+    font-weight: 600;
+    border-bottom: 0;
+  }
+  .description { margin-top: 0.35rem; margin-bottom: 1rem; color: var(--text-muted); font-size: 0.82rem; }
+  .item {
+    background: transparent;
+    border: 0;
+    border-radius: 10px;
+    transition: background-color 0.2s ease;
+  }
+  .item:hover { background: rgba(148, 163, 184, 0.07); }
+  .item .label { font-size: 0.65rem; letter-spacing: 0.06em; }
+  .item .value { font-size: 0.88rem; font-weight: 600; }
+  .toast {
+    border-radius: 14px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24);
+  }
+  .toast.success { color: #d1fae5; background: #103c31; border-color: rgba(52, 211, 153, 0.4); }
+  .toast.danger { color: #ffe4e6; background: #4c1d2a; border-color: rgba(251, 113, 133, 0.4); }
+  .toast.info { color: #cffafe; background: #123b4a; border-color: rgba(34, 211, 238, 0.4); }
+  .close, .close-btn {
+    color: currentColor;
+    background: transparent;
+    border: 0;
+    border-radius: 9px;
+  }
+  .close:hover, .close-btn:hover { background: rgba(255, 255, 255, 0.1); }
+  .miner-card {
+    margin-bottom: 0.75rem;
+    padding: 1.25rem;
+    background: linear-gradient(145deg, rgba(23, 33, 49, 0.72), rgba(17, 24, 36, 0.94));
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+  .miner-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+  .miner-card.matured { border-color: rgba(52, 211, 153, 0.35); }
+  .miner-card.completed { opacity: 0.7; }
+  .miner-card .header { align-items: flex-start; margin-bottom: 1.1rem; border-bottom: 0; }
+  .miner-card .dates { flex-direction: row; gap: 1.5rem; }
+  .miner-card .date-value { margin-top: 0.2rem; color: var(--text); font-size: 0.9rem; }
+  .miner-card .tshares-value { color: var(--primary); font-size: 1.35rem; }
+  .miner-card .progress-container { margin: 1rem 0; }
+  .miner-card .progress-info { color: var(--text-muted); }
+  .miner-card .days-left strong { color: var(--text-strong); }
+  .miner-card .maturity-date { color: var(--text-muted); }
+  .miner-card .percentage { color: var(--primary); }
+  .miner-card .progress-bar { height: 8px; background: rgba(8, 11, 18, 0.6); border: 0; }
+  .miner-card .progress-fill { background: linear-gradient(90deg, #0891b2, var(--primary)); }
+  .miner-card .progress-fill.matured { background: linear-gradient(90deg, #059669, var(--success)); }
+  .miner-card .footer { justify-content: space-between; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border); }
+  .status-badge { letter-spacing: 0.06em; }
+  .status-badge.active { color: var(--primary); background: rgba(34, 211, 238, 0.1); border-color: rgba(34, 211, 238, 0.25); }
+  .status-badge.matured { color: var(--success-text); background: rgba(52, 211, 153, 0.1); border-color: rgba(52, 211, 153, 0.25); }
+  .status-badge.completed { color: var(--text-muted); background: rgba(148, 163, 184, 0.1); border-color: var(--border); }
+  .source-tag { color: var(--text-muted); border-color: var(--border-strong); }
+  .btn {
+    min-height: 38px;
+    padding: 0.45rem 0.75rem;
+    border-radius: 10px;
+    font-size: 0.75rem;
+  }
+  .btn-danger { color: #fff1f2; background: #e11d48; }
+  .btn-danger:hover { background: #be123c; }
+  .skeleton-card .card::before { display: none; }
+  .skeleton { background: linear-gradient(90deg, var(--surface-hover) 25%, var(--surface-strong) 50%, var(--surface-hover) 75%); background-size: 200% 100%; }
+  .container { margin-bottom: 1rem; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.85rem; }
+  .tab {
+    min-height: 36px;
+    padding: 0.4rem 0.75rem;
+    color: var(--text-muted);
+    background: rgba(8, 11, 18, 0.28);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .tab:hover { color: var(--text-strong); border-color: var(--border-strong); }
+  .tab.active { color: var(--primary-contrast); background: var(--primary); border-color: var(--primary); }
+  .sort-row { justify-content: space-between; }
+  .sort-label { color: var(--text-muted); font-size: 0.75rem; }
+  .sort-select {
+    min-height: 36px;
+    padding: 0.35rem 0.6rem;
+    color: var(--text);
+    background: rgba(8, 11, 18, 0.42);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 0.75rem;
+  }
+  .sort-select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.16); }
+  .backdrop { background: rgba(3, 6, 12, 0.76); backdrop-filter: blur(8px); }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.42);
+  }
+  .header { border-bottom: 1px solid var(--border); }
+  .body { color: var(--text); }
+  .footer { background: rgba(8, 11, 18, 0.28); border-top: 1px solid var(--border); }
+  ::slotted(*) { box-sizing: border-box; }
 `;
 
 // ---------------------------------------------------------------------------
 // <stat-card> — Profile statistic card
 // Usage: <stat-card label="T-Shares Value" value="$1,234.56"></stat-card>
 // ---------------------------------------------------------------------------
+const STAT_ICONS = {
+  coins: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 7v10M15 9.5c-.7-1-1.8-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 2 3 2 3 .8 3 2-1.3 2-3 2c-1.2 0-2.3-.5-3-1.5"></path></svg>',
+  wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h14a2 2 0 0 1 2 2v10H4a2 2 0 0 1-2-2v-12a2 2 0 0 1 2-2h12"></path><path d="M15 11h5v4h-5a2 2 0 0 1 0-4Z"></path></svg>',
+  layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"></path><path d="m3 12 9 5 9-5M3 16l9 5 9-5"></path></svg>',
+  trend: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"></path><path d="M15 7h6v6"></path></svg>'
+};
+
 class StatCard extends HTMLElement {
-  static get observedAttributes() { return ['label', 'value', 'subvalue']; }
+  static get observedAttributes() { return ['label', 'value', 'subvalue', 'icon', 'tone']; }
 
   constructor() {
     super();
@@ -62,6 +238,9 @@ class StatCard extends HTMLElement {
     const label = this.getAttribute('label') || '';
     const value = this.getAttribute('value') || '';
     const subvalue = this.getAttribute('subvalue') || '';
+    const requestedTone = this.getAttribute('tone');
+    const tone = ['cyan', 'violet', 'blue', 'green'].includes(requestedTone) ? requestedTone : 'cyan';
+    const icon = STAT_ICONS[this.getAttribute('icon')] || STAT_ICONS.coins;
 
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES + `
@@ -100,9 +279,12 @@ class StatCard extends HTMLElement {
           color: var(--text-muted);
           min-height: 1.2em;
         }
-      `}</style>
-      <div class="card" part="card">
-        <span class="label">${label}</span>
+      `}${COMPONENT_STYLES}</style>
+      <div class="card ${tone}" part="card">
+        <div class="card-head">
+          <span class="label">${label}</span>
+          <span class="stat-icon" aria-hidden="true">${icon}</span>
+        </div>
         <span class="value">${value}</span>
         <span class="subvalue">${subvalue || '&nbsp;'}</span>
       </div>
@@ -165,7 +347,7 @@ class TickerItem extends HTMLElement {
           text-overflow: ellipsis;
           max-width: 100%;
         }
-      `}</style>
+      `}${COMPONENT_STYLES}</style>
       <div class="item" part="item">
         <span class="label">${label}</span>
         <span class="value" id="ticker-value">${value}</span>
@@ -246,7 +428,7 @@ class ToastMessage extends HTMLElement {
           from { transform: translateX(100%); opacity: 0; }
           to { transform: translateX(0); opacity: 1; }
         }
-      `}</style>
+      `}${COMPONENT_STYLES}</style>
       <div class="toast ${type}" part="toast" role="${type === 'danger' ? 'alert' : 'status'}">
         <span>${message}</span>
         <button class="close" aria-label="Close notification">&times;</button>
@@ -437,7 +619,7 @@ class MinerCard extends HTMLElement {
         }
         .btn-danger { background: #b91c1c; color: #fff; }
         .btn-danger:hover { background: #991b1b; }
-      `}</style>
+      `}${COMPONENT_STYLES}</style>
       <div class="${cardClass}" part="card">
         <div class="header">
           <div class="dates">
@@ -526,7 +708,7 @@ class SkeletonCard extends HTMLElement {
         .bar { height: 12px; border-radius: var(--radius-pill); width: 100%; }
         .footer { display: flex; justify-content: flex-end; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
         .badge { width: 60px; height: 24px; border-radius: var(--radius-pill); }
-      `}</style>
+      `}${COMPONENT_STYLES}</style>
       <div class="card" part="card">
         <div class="header">
           <div class="dates">
@@ -559,7 +741,7 @@ customElements.define('skeleton-card', SkeletonCard);
 // Slotted content stays in light DOM so getElementById() continues to work.
 // ---------------------------------------------------------------------------
 class SettingsCard extends HTMLElement {
-  static get observedAttributes() { return ['heading']; }
+  static get observedAttributes() { return ['heading', 'description']; }
 
   constructor() {
     super();
@@ -571,6 +753,7 @@ class SettingsCard extends HTMLElement {
 
   render() {
     const title = this.getAttribute('heading') || '';
+    const description = this.getAttribute('description') || '';
 
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES + `
@@ -595,9 +778,10 @@ class SettingsCard extends HTMLElement {
           font-weight: inherit;
         }
         ::slotted(*) { box-sizing: border-box; }
-      `}</style>
+      `}${COMPONENT_STYLES}</style>
       <div class="card" part="card">
         <h3 class="title">${title}</h3>
+        ${description ? '<p class="description">' + description + '</p>' : ''}
         <slot></slot>
       </div>
     `;
@@ -611,7 +795,7 @@ customElements.define('settings-card', SettingsCard);
 // Slotted content stays in light DOM so canvas/IDs remain accessible.
 // ---------------------------------------------------------------------------
 class ChartCard extends HTMLElement {
-  static get observedAttributes() { return ['heading']; }
+  static get observedAttributes() { return ['heading', 'description']; }
 
   constructor() {
     super();
@@ -623,6 +807,7 @@ class ChartCard extends HTMLElement {
 
   render() {
     const title = this.getAttribute('heading') || '';
+    const description = this.getAttribute('description') || '';
 
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES + `
@@ -643,9 +828,10 @@ class ChartCard extends HTMLElement {
           line-height: 1.3;
           color: var(--text);
         }
-      `}</style>
+      `}${COMPONENT_STYLES}</style>
       <div class="chart-card" part="card">
         <h4 class="title">${title}</h4>
+        ${description ? '<p class="description">' + description + '</p>' : ''}
         <slot></slot>
       </div>
     `;
@@ -680,6 +866,7 @@ class AppModal extends HTMLElement {
 
   render() {
     const title = this.getAttribute('heading') || '';
+    const description = this.getAttribute('description') || '';
     const isOpen = this.hasAttribute('open');
 
     this.shadowRoot.innerHTML = `
@@ -740,7 +927,7 @@ class AppModal extends HTMLElement {
           background: var(--surface-hover);
         }
         ::slotted([slot="footer"]) { pointer-events: auto; }
-      `}</style>
+      `}${COMPONENT_STYLES}</style>
       <div class="backdrop" part="backdrop">
         <div class="modal" part="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
           <div class="header">
@@ -835,7 +1022,7 @@ class FilterTabs extends HTMLElement {
           font-family: var(--font);
         }
         .sort-select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,183,235,0.22); }
-      `}</style>
+      `}${COMPONENT_STYLES}</style>
       <div class="container">
         <div class="tabs">${filtersHtml}</div>
         <div class="sort-row">
@@ -866,7 +1053,7 @@ customElements.define('filter-tabs', FilterTabs);
 // Usage: <live-chart-panel title="Live Chart"> ...controls, stats, canvas, legend... </live-chart-panel>
 // ---------------------------------------------------------------------------
 class LiveChartPanel extends HTMLElement {
-  static get observedAttributes() { return ['heading']; }
+  static get observedAttributes() { return ['heading', 'description']; }
 
   constructor() {
     super();
@@ -878,6 +1065,7 @@ class LiveChartPanel extends HTMLElement {
 
   render() {
     const title = this.getAttribute('heading') || '';
+    const description = this.getAttribute('description') || '';
 
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES + `
@@ -896,9 +1084,10 @@ class LiveChartPanel extends HTMLElement {
           padding-bottom: 0.5rem;
           color: var(--text);
         }
-      `}</style>
+      `}${COMPONENT_STYLES}</style>
       <div class="panel" part="panel">
         <h3 class="title">${title}</h3>
+        ${description ? '<p class="description">' + description + '</p>' : ''}
         <slot></slot>
       </div>
     `;
@@ -911,7 +1100,7 @@ customElements.define('live-chart-panel', LiveChartPanel);
 // Usage: <portfolio-panel title="Historical Portfolio Value"> ...controls, stats, canvas... </portfolio-panel>
 // ---------------------------------------------------------------------------
 class PortfolioPanel extends HTMLElement {
-  static get observedAttributes() { return ['heading']; }
+  static get observedAttributes() { return ['heading', 'description']; }
 
   constructor() {
     super();
@@ -923,6 +1112,7 @@ class PortfolioPanel extends HTMLElement {
 
   render() {
     const title = this.getAttribute('heading') || '';
+    const description = this.getAttribute('description') || '';
 
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES + `
@@ -941,9 +1131,10 @@ class PortfolioPanel extends HTMLElement {
           padding-bottom: 0.5rem;
           color: var(--text);
         }
-      `}</style>
+      `}${COMPONENT_STYLES}</style>
       <div class="panel" part="panel">
         <h3 class="title">${title}</h3>
+        ${description ? '<p class="description">' + description + '</p>' : ''}
         <slot></slot>
       </div>
     `;
