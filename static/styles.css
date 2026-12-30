@@ -167,28 +167,9 @@ a:hover {
     min-width: 0;
 }
 
-.logo-shell {
-    display: grid;
-    flex: none;
-    width: 42px;
-    height: 42px;
-    place-items: center;
-    background: linear-gradient(145deg, rgba(34, 211, 238, 0.16), rgba(167, 139, 250, 0.12));
-    border: 1px solid rgba(34, 211, 238, 0.24);
-    border-radius: 13px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
 .logo {
-    width: 28px;
-    height: 28px;
-}
-
-.brand-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
-    min-width: 0;
+    width: 32px;
+    height: 32px;
 }
 
 .app-title {
@@ -200,13 +181,6 @@ a:hover {
     letter-spacing: 0.08em;
     line-height: 1.1;
     text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.brand-subtitle {
-    color: var(--text-muted);
-    font-size: 0.7rem;
-    letter-spacing: 0.02em;
     white-space: nowrap;
 }
 
@@ -526,45 +500,6 @@ a:hover {
     animation: fadeIn 0.25s ease both;
 }
 
-.section-intro {
-    max-width: 760px;
-    margin-bottom: clamp(1.5rem, 3vw, 2.25rem);
-}
-
-.eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    margin-bottom: 0.65rem;
-    color: var(--primary);
-    font-size: 0.7rem;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-}
-
-.eyebrow::before {
-    width: 18px;
-    height: 1px;
-    background: currentColor;
-    content: "";
-}
-
-.section-intro h1 {
-    color: var(--text-strong);
-    font-family: var(--display-font);
-    font-size: clamp(1.8rem, 4vw, 2.65rem);
-    font-weight: 600;
-    letter-spacing: -0.035em;
-}
-
-.section-intro p {
-    max-width: 65ch;
-    margin-top: 0.65rem;
-    color: var(--text-muted);
-    font-size: 0.95rem;
-}
-
 .panel-description,
 .card-subtitle {
     color: var(--text-muted);
@@ -650,11 +585,8 @@ a:hover {
 .settings-grid > settings-card {
     display: block;
     min-width: 0;
+    height: 100%;
     margin: 0;
-}
-
-.settings-grid > settings-card:last-child {
-    grid-column: 1 / -1;
 }
 
 #settings > settings-card:nth-last-child(2) {
@@ -765,6 +697,16 @@ select.form-input,
 
 .input-group .btn {
     flex: none;
+}
+
+.miner-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.miner-actions .btn {
+    width: 100%;
 }
 
 .btn {
@@ -1675,32 +1617,6 @@ portfolio-panel .chart-container {
     z-index: 3000 !important;
 }
 
-.app-footer {
-    border-top: 1px solid var(--border);
-}
-
-.footer-inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    min-height: 76px;
-    color: var(--text-muted);
-    font-size: 0.75rem;
-}
-
-.footer-brand {
-    color: var(--text);
-    font-family: var(--display-font);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-}
-
-.footer-separator {
-    margin-inline: 0.5rem;
-    color: var(--border-strong);
-}
-
 @keyframes fadeIn {
     from {
         opacity: 0;
@@ -1767,10 +1683,6 @@ portfolio-panel .chart-container {
         grid-template-columns: 1fr;
     }
 
-    .settings-grid > settings-card:last-child {
-        grid-column: auto;
-    }
-
     .live-chart-controls {
         align-items: flex-start;
         flex-direction: column;
@@ -1787,18 +1699,12 @@ portfolio-panel .chart-container {
     }
 
     .header-bar {
+        grid-template-columns: auto minmax(0, 1fr) auto;
         grid-template-areas:
-            "brand side"
-            "ticker-head ticker-head"
-            "ticker ticker";
+            "brand ticker-head side"
+            "ticker ticker ticker";
         gap: 0.5rem;
         padding-block: 0.6rem;
-    }
-
-    .logo-shell {
-        width: 38px;
-        height: 38px;
-        border-radius: 12px;
     }
 
     .logo {
@@ -1810,11 +1716,8 @@ portfolio-panel .chart-container {
         font-size: 1.05rem;
     }
 
-    .brand-subtitle {
-        font-size: 0.65rem;
-    }
-
     .header-side {
+        justify-self: end;
         gap: 0.4rem;
     }
 
@@ -1834,7 +1737,7 @@ portfolio-panel .chart-container {
     .ticker-head {
         display: flex;
         align-items: center;
-        justify-content: space-between;
+        justify-content: center;
         gap: 0.5rem;
     }
 
@@ -1877,18 +1780,6 @@ portfolio-panel .chart-container {
 
     .tab-content {
         padding-block: 1.75rem 3rem;
-    }
-
-    .section-intro {
-        margin-bottom: 1.5rem;
-    }
-
-    .section-intro h1 {
-        font-size: 1.85rem;
-    }
-
-    .section-intro p {
-        font-size: 0.88rem;
     }
 
     .profile-grid {
@@ -2049,13 +1940,6 @@ portfolio-panel .chart-container {
         width: auto;
     }
 
-    .footer-inner {
-        align-items: flex-start;
-        flex-direction: column;
-        justify-content: center;
-        gap: 0.35rem;
-        min-height: 88px;
-    }
 }
 
 @media (max-width: 420px) {
@@ -2063,8 +1947,19 @@ portfolio-panel .chart-container {
         grid-template-columns: 1fr;
     }
 
-    .brand-subtitle {
+    .header-bar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "brand ticker-head"
+            "ticker ticker";
+    }
+
+    .header-side {
         display: none;
+    }
+
+    .ticker-head {
+        justify-content: flex-end;
     }
 
     .tab-btn {
