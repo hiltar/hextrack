@@ -1,0 +1,566 @@
+'use strict';
+
+/* ============================================================
+   HEXTRACK — Web Components
+   Reusable custom elements for the dashboard UI
+   ============================================================ */
+
+// ---------------------------------------------------------------------------
+// Base helpers
+// ---------------------------------------------------------------------------
+const html = (strings, ...values) => strings.reduce((acc, str, i) => acc + str + (values[i] ?? ''), '');
+
+function createStyle(content) {
+  const style = document.createElement('style');
+  style.textContent = content;
+  return style;
+}
+
+// Shared CSS custom properties are inherited through shadow DOM boundaries.
+const BASE_STYLES = `
+  :host {
+    --bg: #0f1115;
+    --surface: #1a1d23;
+    --surface-hover: #242830;
+    --surface-strong: #2b3039;
+    --text: #e4e6eb;
+    --text-muted: #9ca3af;
+    --text-strong: #f9fafb;
+    --primary: #00b7eb;
+    --primary-hover: #0095c4;
+    --primary-contrast: #04202a;
+    --success: #22c55e;
+    --success-text: #4ade80;
+    --warning: #f59e0b;
+    --warning-text: #fbbf24;
+    --danger: #ef4444;
+    --danger-text: #f87171;
+    --border: #374151;
+    --border-strong: #4b5563;
+    --radius-sm: 6px;
+    --radius: 8px;
+    --radius-lg: 12px;
+    --radius-pill: 999px;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono-font: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    display: block;
+    font-family: var(--font);
+    color: var(--text);
+    box-sizing: border-box;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+`;
+
+// ---------------------------------------------------------------------------
+// <stat-card> — Profile statistic card
+// Usage: <stat-card label="T-Shares Value" value="$1,234.56"></stat-card>
+// ---------------------------------------------------------------------------
+class StatCard extends HTMLElement {
+  static get observedAttributes() { return ['label', 'value', 'subvalue']; }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback() { this.render(); }
+  attributeChangedCallback() { this.render(); }
+
+  render() {
+    const label = this.getAttribute('label') || '';
+    const value = this.getAttribute('value') || '';
+    const subvalue = this.getAttribute('subvalue') || '';
+
+    this.shadowRoot.innerHTML = `
+      ${createStyle(BASE_STYLES + `
+        .card {
+          background: var(--surface-hover);
+          padding: 1.25rem 1rem;
+          border-radius: var(--radius);
+          border: 1px solid var(--border);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          text-align: center;
+          gap: 0.4rem;
+          min-width: 0;
+          transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .card:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(0,0,0,0.28); }
+        .label {
+          font-size: 0.75rem;
+          color: var(--text-muted);
+          text-transform: uppercase;
+          letter-spacing: 0.7px;
+          font-weight: 700;
+          overflow-wrap: anywhere;
+        }
+        .value {
+          font-size: 1.5rem;
+          font-weight: 700;
+          line-height: 1.2;
+          font-variant-numeric: tabular-nums;
+          overflow-wrap: anywhere;
+        }
+        .subvalue {
+          font-size: 1rem;
+          color: var(--text-muted);
+        }
+      `)}
+      <div class="card" part="card">
+        <span class="label">${label}</span>
+        <span class="value">${value}</span>
+        ${subvalue ? `<span class="subvalue">${subvalue}</span>` : ''}
+      </div>
+    `;
+  }
+}
+customElements.define('stat-card', StatCard);
+
+// ---------------------------------------------------------------------------
+// <ticker-item> — Live data ticker item
+// Usage: <ticker-item label="HEX Price" value="$0.00116"></ticker-item>
+// ---------------------------------------------------------------------------
+class TickerItem extends HTMLElement {
+  static get observedAttributes() { return ['label', 'value', 'id']; }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback() { this.render(); }
+  attributeChangedCallback() { this.render(); }
+
+  render() {
+    const label = this.getAttribute('label') || '';
+    const value = this.getAttribute('value') || '';
+
+    this.shadowRoot.innerHTML = `
+      ${createStyle(BASE_STYLES + `
+        .item {
+          background: var(--surface-hover);
+          border: 1px solid var(--border);
+          border-radius: var(--radius);
+          padding: 0.35rem 0.65rem;
+          display: flex;
+          flex-direction: column;
+          gap: 0.15rem;
+          flex: none;
+          min-width: 0;
+          transition: border-color 0.2s, background-color 0.2s;
+        }
+        .item:hover { border-color: var(--primary); }
+        .label {
+          font-size: 0.75rem;
+          font-weight: 600;
+          text-transform: uppercase;
+          letter-spacing: 0.4px;
+          color: var(--text-muted);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .value {
+          font-size: 0.9rem;
+          font-weight: 700;
+          color: var(--text);
+          font-variant-numeric: tabular-nums;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          max-width: 100%;
+        }
+      `)}
+      <div class="item" part="item">
+        <span class="label">${label}</span>
+        <span class="value" id="ticker-value">${value}</span>
+      </div>
+    `;
+  }
+
+  setValue(v) {
+    this.setAttribute('value', v);
+    const el = this.shadowRoot.getElementById('ticker-value');
+    if (el) el.textContent = v;
+  }
+}
+customElements.define('ticker-item', TickerItem);
+
+// ---------------------------------------------------------------------------
+// <toast-message> — Toast notification
+// Usage: <toast-message type="success">Settings saved</toast-message>
+// ---------------------------------------------------------------------------
+class ToastMessage extends HTMLElement {
+  static get observedAttributes() { return ['type']; }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._removeTimer = null;
+  }
+
+  connectedCallback() {
+    this.render();
+    this._removeTimer = setTimeout(() => this.dismiss(), 4000);
+  }
+
+  disconnectedCallback() {
+    if (this._removeTimer) clearTimeout(this._removeTimer);
+  }
+
+  attributeChangedCallback() { if (this.isConnected) this.render(); }
+
+  render() {
+    const type = this.getAttribute('type') || 'success';
+    const message = this.textContent || '';
+
+    this.shadowRoot.innerHTML = `
+      ${createStyle(BASE_STYLES + `
+        .toast {
+          pointer-events: auto;
+          padding: 0.75rem 1rem;
+          border-radius: var(--radius);
+          font-size: 0.9rem;
+          box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.75rem;
+          border: 1px solid transparent;
+          animation: slideIn 0.3s ease;
+          max-width: 360px;
+        }
+        .toast.success { background: #14532d; color: #dcfce7; border-color: rgba(34,197,94,0.45); }
+        .toast.danger { background: #450a0a; color: #fecaca; border-color: rgba(239,68,68,0.45); }
+        .toast.info { background: #082f49; color: #bae6fd; border-color: rgba(0,183,235,0.4); }
+        .close {
+          background: none;
+          border: none;
+          color: currentColor;
+          opacity: 0.8;
+          cursor: pointer;
+          font-size: 1rem;
+          padding: 0.25rem;
+          border-radius: 4px;
+          min-width: 32px;
+          min-height: 32px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .close:hover { opacity: 1; background: rgba(255,255,255,0.08); }
+        @keyframes slideIn {
+          from { transform: translateX(100%); opacity: 0; }
+          to { transform: translateX(0); opacity: 1; }
+        }
+      `)}
+      <div class="toast ${type}" part="toast" role="${type === 'danger' ? 'alert' : 'status'}">
+        <span>${message}</span>
+        <button class="close" aria-label="Close notification">&times;</button>
+      </div>
+    `;
+
+    this.shadowRoot.querySelector('.close').addEventListener('click', () => this.dismiss());
+  }
+
+  dismiss() {
+    if (this._removeTimer) clearTimeout(this._removeTimer);
+    this.style.opacity = '0';
+    this.style.transform = 'translateX(100%)';
+    this.style.transition = 'opacity 0.26s, transform 0.26s';
+    setTimeout(() => this.remove(), 260);
+  }
+}
+customElements.define('toast-message', ToastMessage);
+
+// ---------------------------------------------------------------------------
+// <miner-card> — Miner card with progress bar
+// Usage: <miner-card></miner-card> then set .miner = {...}
+// ---------------------------------------------------------------------------
+class MinerCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._miner = null;
+    this._progress = null;
+  }
+
+  set miner(m) {
+    this._miner = m;
+    this.render();
+  }
+  get miner() { return this._miner; }
+
+  set progress(p) {
+    this._progress = p;
+    this.render();
+  }
+
+  connectedCallback() {
+    if (this._miner) this.render();
+  }
+
+  render() {
+    const m = this._miner;
+    const p = this._progress;
+    if (!m || !p) return;
+
+    const matured = p.matured;
+    const completed = m.status === 'completed';
+    const cardClass = `miner-card${matured ? ' matured' : ''}${completed ? ' completed' : ''}`;
+
+    const maturityText = matured
+      ? `Matured on ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
+      : `${p.left} days remaining · ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+
+    const statusLabel = completed ? 'Completed' : matured ? 'Matured' : 'Active';
+    const statusClass = completed ? 'completed' : matured ? 'matured' : 'active';
+
+    const addressTag = m.address
+      ? `<span class="source-tag">${m.address.slice(0, 6)}…${m.address.slice(-4)}</span>`
+      : '';
+
+    const actionButton = (!m.address && matured && !completed)
+      ? `<button class="btn btn-danger btn-sm" id="end-btn" aria-label="End miner starting on ${m.startDate}">End Miner</button>`
+      : '';
+
+    this.shadowRoot.innerHTML = `
+      ${createStyle(BASE_STYLES + `
+        .miner-card {
+          background: var(--surface-hover);
+          border: 1px solid var(--border);
+          border-radius: var(--radius);
+          padding: 1.25rem;
+          margin-bottom: 1rem;
+          min-width: 0;
+          transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .miner-card:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(0,0,0,0.28); }
+        .miner-card.matured { border-color: rgba(34,197,94,0.3); }
+        .miner-card.completed { opacity: 0.75; }
+        .header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          margin-bottom: 1rem;
+          flex-wrap: wrap;
+          gap: 0.75rem;
+        }
+        .dates { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+        .date-item { display: flex; flex-direction: column; gap: 0.15rem; }
+        .date-label {
+          font-size: 0.75rem;
+          color: var(--text-muted);
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+        }
+        .date-value {
+          font-size: 0.95rem;
+          font-weight: 700;
+          color: var(--text);
+          font-variant-numeric: tabular-nums;
+        }
+        .tshares { text-align: right; }
+        .tshares-label {
+          font-size: 0.75rem;
+          color: var(--text-muted);
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+        }
+        .tshares-value {
+          font-size: 1.25rem;
+          font-weight: 800;
+          color: var(--primary);
+          font-variant-numeric: tabular-nums;
+        }
+        .progress-container { margin: 1rem 0; }
+        .progress-info {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 1rem;
+          flex-wrap: wrap;
+          margin-bottom: 0.5rem;
+          font-size: 0.85rem;
+        }
+        .days-left { color: var(--text-muted); }
+        .days-left strong { color: var(--text); font-weight: 700; }
+        .maturity-date { color: var(--text-muted); font-size: 0.8rem; font-weight: 400; }
+        .percentage { font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums; }
+        .progress-bar {
+          width: 100%;
+          height: 12px;
+          background: var(--surface);
+          border-radius: var(--radius-pill);
+          overflow: hidden;
+          position: relative;
+          border: 1px solid var(--border);
+        }
+        .progress-fill {
+          height: 100%;
+          background: linear-gradient(90deg, rgba(0,183,235,0.55), var(--primary));
+          border-radius: var(--radius-pill);
+          transition: width 0.5s ease;
+          position: relative;
+        }
+        .progress-fill.matured { background: linear-gradient(90deg, #22c55e 0%, #16a34a 100%); }
+        .footer {
+          display: flex;
+          justify-content: flex-end;
+          gap: 0.5rem;
+          flex-wrap: wrap;
+          margin-top: 1rem;
+          padding-top: 1rem;
+          border-top: 1px solid var(--border);
+        }
+        .status-badge {
+          display: inline-flex;
+          align-items: center;
+          padding: 0.35rem 0.75rem;
+          border-radius: var(--radius-pill);
+          font-size: 0.75rem;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+        }
+        .status-badge.active { background: rgba(0,183,235,0.14); color: var(--primary); border: 1px solid rgba(0,183,235,0.25); }
+        .status-badge.matured { background: rgba(34,197,94,0.14); color: var(--success-text); border: 1px solid rgba(34,197,94,0.25); }
+        .status-badge.completed { background: rgba(156,163,175,0.14); color: var(--text-muted); border: 1px solid rgba(156,163,175,0.25); }
+        .source-tag {
+          font-family: var(--mono-font);
+          font-size: 0.75rem;
+          color: var(--text-muted);
+          padding: 0.3rem 0.55rem;
+          border: 1px dashed var(--border);
+          border-radius: var(--radius-pill);
+        }
+        .btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0.35rem 0.7rem;
+          min-height: 36px;
+          border: 1px solid transparent;
+          border-radius: var(--radius);
+          font-weight: 600;
+          font-size: 0.85rem;
+          cursor: pointer;
+        }
+        .btn-danger { background: #b91c1c; color: #fff; }
+        .btn-danger:hover { background: #991b1b; }
+      `)}
+      <div class="${cardClass}" part="card">
+        <div class="header">
+          <div class="dates">
+            <div class="date-item">
+              <span class="date-label">Start</span>
+              <div class="date-value">${m.startDate}</div>
+            </div>
+            <div class="date-item">
+              <span class="date-label">End</span>
+              <div class="date-value">${m.endDate}</div>
+            </div>
+          </div>
+          <div class="tshares">
+            <div class="tshares-label">T-Shares</div>
+            <div class="tshares-value">${Number(m.tShares || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+          </div>
+        </div>
+        <div class="progress-container">
+          <div class="progress-info">
+            <span class="days-left">${matured
+              ? `<strong>Matured</strong><span class="maturity-date"> on ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>`
+              : `<strong>${p.left}</strong> days remaining<span class="maturity-date"> · ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>`
+            }</span>
+            <span class="percentage">${p.pct.toFixed(1)}%</span>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-fill${matured ? ' matured' : ''}" style="width: ${p.pct}%"
+                 role="progressbar" aria-valuenow="${p.pct.toFixed(0)}" aria-valuemin="0" aria-valuemax="100"
+                 aria-label="Mining progress: ${p.pct.toFixed(1)}% complete"></div>
+          </div>
+        </div>
+        <div class="footer">
+          <span class="status-badge ${statusClass}">${statusLabel}</span>
+          ${addressTag}
+          ${actionButton}
+        </div>
+      </div>
+    `;
+
+    const endBtn = this.shadowRoot.getElementById('end-btn');
+    if (endBtn) {
+      endBtn.addEventListener('click', () => {
+        this.dispatchEvent(new CustomEvent('end-miner', { detail: { id: m.id }, bubbles: true }));
+      });
+    }
+  }
+}
+customElements.define('miner-card', MinerCard);
+
+// ---------------------------------------------------------------------------
+// <skeleton-card> — Loading placeholder for miner cards
+// ---------------------------------------------------------------------------
+class SkeletonCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback() { this.render(); }
+
+  render() {
+    this.shadowRoot.innerHTML = `
+      ${createStyle(BASE_STYLES + `
+        .card {
+          background: var(--surface-hover);
+          border: 1px solid var(--border);
+          border-radius: var(--radius);
+          padding: 1.25rem;
+          margin-bottom: 1rem;
+          pointer-events: none;
+        }
+        .skeleton {
+          background: linear-gradient(90deg, var(--surface-hover) 25%, var(--surface-strong) 50%, var(--surface-hover) 75%);
+          background-size: 200% 100%;
+          animation: shimmer 1.2s infinite;
+          border-radius: var(--radius);
+        }
+        @keyframes shimmer { to { background-position: -200% 0; } }
+        .header { display: flex; justify-content: space-between; margin-bottom: 1rem; }
+        .dates { display: flex; flex-direction: column; gap: 0.4rem; }
+        .line { height: 12px; }
+        .line-sm { width: 60px; }
+        .line-md { width: 80px; height: 16px; }
+        .tshares { display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-end; }
+        .progress { margin: 1rem 0; }
+        .bar { height: 12px; border-radius: var(--radius-pill); width: 100%; }
+        .footer { display: flex; justify-content: flex-end; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+        .badge { width: 60px; height: 24px; border-radius: var(--radius-pill); }
+      `)}
+      <div class="card" part="card">
+        <div class="header">
+          <div class="dates">
+            <div class="skeleton line line-sm"></div>
+            <div class="skeleton line line-md"></div>
+            <div class="skeleton line line-sm" style="margin-top:8px"></div>
+            <div class="skeleton line line-md"></div>
+          </div>
+          <div class="tshares">
+            <div class="skeleton line line-sm"></div>
+            <div class="skeleton line" style="width:70px;height:20px"></div>
+          </div>
+        </div>
+        <div class="progress">
+          <div class="skeleton line" style="width:100%;margin-bottom:8px"></div>
+          <div class="skeleton bar"></div>
+        </div>
+        <div class="footer">
+          <div class="skeleton badge"></div>
+        </div>
+      </div>
+    `;
+  }
+}
+customElements.define('skeleton-card', SkeletonCard);

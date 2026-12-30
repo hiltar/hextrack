@@ -104,30 +104,10 @@ let liveServerNow = 0;
 function showNotification(message, type = 'success') {
   const c = $('notification-container');
   if (!c) return;
-  const t = document.createElement('div');
-  t.className = `toast ${type}`;
-  t.setAttribute('role', type === 'danger' ? 'alert' : 'status');
-  t.setAttribute('aria-live', type === 'danger' ? 'assertive' : 'polite');
-
-  const span = document.createElement('span');
-  span.textContent = message;
-  const btn = document.createElement('button');
-  btn.className = 'toast-close';
-  btn.innerHTML = '&times;';
-  btn.setAttribute('aria-label', 'Close notification');
-  t.append(span, btn);
+  const t = document.createElement('toast-message');
+  t.setAttribute('type', type);
+  t.textContent = message;
   c.appendChild(t);
-
-  const remove = () => {
-    clearTimeout(t._tid);
-    t.style.opacity = '0';
-    t.style.transform = 'translateX(100%)';
-    setTimeout(() => t.remove(), 260);
-  };
-  btn.addEventListener('click', remove);
-  t.addEventListener('mouseenter', () => clearTimeout(t._tid));
-  t.addEventListener('mouseleave', () => { t._tid = setTimeout(remove, 1500); });
-  t._tid = setTimeout(remove, 4000);
 }
 
 function showConfirmModal(title, message) {
@@ -289,12 +269,12 @@ function applyLive(d) {
   S.live = d;
 
   const price = Number(d.price_Pulsechain) || 0;
-  setText('price', usd(price, 5));
-  setText('tshare-price', usd(Number(d.tsharePrice_Pulsechain) || 0, 2));
-  setText('tshare-rate', `${fmt(Math.floor(Number(d.tshareRateHEX_Pulsechain) || 0), 0)} HEX`);
-  setText('payout', `${fmt(Number(d.payoutPerTshare_Pulsechain) || 0, 2)} HEX`);
-  setText('penalties', `${fmt(Math.floor(Number(d.penaltiesHEX_Pulsechain) || 0), 0)} HEX`);
-  setText('beat', fmt(Math.floor(Number(d.beat) || 0), 0));
+  setTickerValue('ticker-price', usd(price, 5));
+  setTickerValue('ticker-tshare-price', usd(Number(d.tsharePrice_Pulsechain) || 0, 2));
+  setTickerValue('ticker-tshare-rate', `${fmt(Math.floor(Number(d.tshareRateHEX_Pulsechain) || 0), 0)} HEX`);
+  setTickerValue('ticker-payout', `${fmt(Number(d.payoutPerTshare_Pulsechain) || 0, 2)} HEX`);
+  setTickerValue('ticker-penalties', `${fmt(Math.floor(Number(d.penaltiesHEX_Pulsechain) || 0), 0)} HEX`);
+  setTickerValue('ticker-beat', fmt(Math.floor(Number(d.beat) || 0), 0));
 
   const updated = Number(d.updatedAt) || 0;
   if (updated > 0) {
@@ -312,6 +292,19 @@ function applyLive(d) {
   updateProfileStats();
 }
 
+function setTickerValue(id, value) {
+  const el = $(id);
+  if (el && typeof el.setValue === 'function') el.setValue(value);
+  else if (el) el.setAttribute('value', value);
+}
+
+function setStatCard(id, value, subvalue) {
+  const el = $(id);
+  if (!el) return;
+  if (value !== undefined) el.setAttribute('value', value);
+  if (subvalue !== undefined) el.setAttribute('subvalue', subvalue);
+}
+
 function updateProfileStats() {
   const d = S.live;
   if (!d) return;
@@ -325,14 +318,12 @@ function updateProfileStats() {
     if (inp && document.activeElement !== inp) inp.value = S.liquidHEX;
   }
 
-  setText('total-value', usd(S.totalTShares * tsharePrice, 2));
-  setText('total-tshares', fmt(S.totalTShares, 2));
-  setText('wallet-hex-value', `${fmt(S.liquidHEX, 0)} HEX`);
-  setText('wallet-usd-value', usd(S.liquidHEX * price, 2));
+  setStatCard('card-total-value', usd(S.totalTShares * tsharePrice, 2));
+  setStatCard('card-total-tshares', fmt(S.totalTShares, 2));
+  setStatCard('card-wallet-hex', `${fmt(S.liquidHEX, 0)} HEX`, usd(S.liquidHEX * price, 2));
 
   const iHex = S.totalTShares * payout;
-  setText('interest-hex', `${fmt(iHex, 2)} HEX`);
-  setText('interest-usd', usd(iHex * price, 2));
+  setStatCard('card-daily-interest', `${fmt(iHex, 2)} HEX`, usd(iHex * price, 2));
 }
 
 async function pollLiveOnce() {
@@ -757,30 +748,7 @@ function renderMinerSkeletons(count = 3) {
   if (!box) return;
   box.innerHTML = '';
   for (let i = 0; i < count; i++) {
-    const card = document.createElement('div');
-    card.className = 'miner-card skeleton-card';
-    card.innerHTML = `
-      <div class="miner-card-header">
-        <div class="miner-dates">
-          <div class="skeleton skeleton-text" style="width:60px;height:12px"></div>
-          <div class="skeleton skeleton-text" style="width:80px;height:16px;margin-top:4px"></div>
-          <div class="skeleton skeleton-text" style="width:60px;height:12px;margin-top:8px"></div>
-          <div class="skeleton skeleton-text" style="width:80px;height:16px;margin-top:4px"></div>
-        </div>
-        <div class="miner-tshares">
-          <div class="skeleton skeleton-text" style="width:50px;height:12px"></div>
-          <div class="skeleton skeleton-text" style="width:70px;height:20px;margin-top:4px"></div>
-        </div>
-      </div>
-      <div class="miner-progress-container">
-        <div class="skeleton skeleton-text" style="width:100%;height:12px;margin-bottom:8px"></div>
-        <div class="skeleton skeleton-bar" style="width:100%;height:12px"></div>
-      </div>
-      <div class="miner-card-footer">
-        <div class="skeleton skeleton-text" style="width:60px;height:24px"></div>
-      </div>
-    `;
-    box.appendChild(card);
+    box.appendChild(document.createElement('skeleton-card'));
   }
 }
 
@@ -788,7 +756,7 @@ function renderMiners() {
   const active = S.miners.filter(m => m.status !== 'completed');
   const completed = S.miners.filter(m => m.status === 'completed');
   S.totalTShares = active.reduce((a, m) => a + (Number(m.tShares) || 0), 0);
-  setText('total-tshares', fmt(S.totalTShares, 2));
+  setStatCard('card-total-tshares', fmt(S.totalTShares, 2));
   updateProfileStats();
 
   const box = $('active-miners');
@@ -871,105 +839,10 @@ function renderMiners() {
       const p = minerProgress(m);
       if (!p) return;
 
-      const card = document.createElement('div');
-      card.className = `miner-card${p.matured ? ' matured' : ''}${m.status === 'completed' ? ' completed' : ''}`;
-
-      const head = document.createElement('div');
-      head.className = 'miner-card-header';
-
-      const dates = document.createElement('div');
-      dates.className = 'miner-dates';
-      [['Start', m.startDate], ['End', m.endDate]].forEach(([label, value]) => {
-        const wrap = document.createElement('div');
-        wrap.className = 'miner-date-item';
-        const lab = document.createElement('span');
-        lab.className = 'miner-date-label';
-        lab.textContent = label;
-        const val = document.createElement('div');
-        val.className = 'miner-date-value';
-        val.textContent = value;
-        wrap.append(lab, val);
-        dates.appendChild(wrap);
-      });
-
-      const ts = document.createElement('div');
-      ts.className = 'miner-tshares';
-      const tl = document.createElement('div');
-      tl.className = 'miner-tshares-label';
-      tl.textContent = 'T-Shares';
-      const tv = document.createElement('div');
-      tv.className = 'miner-tshares-value';
-      tv.textContent = fmt(Number(m.tShares) || 0, 2);
-      ts.append(tl, tv);
-      head.append(dates, ts);
-
-      const pc = document.createElement('div');
-      pc.className = 'miner-progress-container';
-      const info = document.createElement('div');
-      info.className = 'miner-progress-info';
-
-      const dl = document.createElement('span');
-      dl.className = 'miner-days-left';
-      if (p.matured) {
-        const strong = document.createElement('strong');
-        strong.textContent = 'Matured';
-        dl.appendChild(strong);
-        const dateSpan = document.createElement('span');
-        dateSpan.className = 'miner-maturity-date';
-        dateSpan.textContent = ` on ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
-        dl.appendChild(dateSpan);
-      } else {
-        const strong = document.createElement('strong');
-        strong.textContent = String(p.left);
-        dl.appendChild(strong);
-        dl.appendChild(document.createTextNode(' days remaining'));
-        const etaSpan = document.createElement('span');
-        etaSpan.className = 'miner-maturity-date';
-        etaSpan.textContent = ` · ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
-        dl.appendChild(etaSpan);
-      }
-
-      const pct = document.createElement('span');
-      pct.className = 'miner-percentage';
-      pct.textContent = `${p.pct.toFixed(1)}%`;
-      info.append(dl, pct);
-
-      const bar = document.createElement('div');
-      bar.className = 'miner-progress-bar';
-      const fill = document.createElement('div');
-      fill.className = `miner-progress-fill${p.matured ? ' matured' : ''}`;
-      fill.style.width = `${p.pct}%`;
-      fill.setAttribute('role', 'progressbar');
-      fill.setAttribute('aria-valuenow', p.pct.toFixed(0));
-      fill.setAttribute('aria-valuemin', '0');
-      fill.setAttribute('aria-valuemax', '100');
-      fill.setAttribute('aria-label', `Mining progress: ${p.pct.toFixed(1)}% complete`);
-      bar.appendChild(fill);
-      pc.append(info, bar);
-
-      const foot = document.createElement('div');
-      foot.className = 'miner-card-footer';
-      const badge = document.createElement('span');
-      badge.className = `miner-status-badge ${p.matured ? 'matured' : 'active'}`;
-      badge.textContent = m.status === 'completed' ? 'Completed' : p.matured ? 'Matured' : 'Active';
-      foot.appendChild(badge);
-
-      if (m.address) {
-        const tag = document.createElement('span');
-        tag.className = 'miner-source-tag';
-        tag.textContent = `${m.address.slice(0, 6)}…${m.address.slice(-4)}`;
-        foot.appendChild(tag);
-      } else if (p.matured && m.status !== 'completed') {
-        const end = document.createElement('button');
-        end.type = 'button';
-        end.className = 'btn btn-sm btn-danger';
-        end.textContent = 'End Miner';
-        end.setAttribute('aria-label', `End miner starting on ${m.startDate}`);
-        end.addEventListener('click', () => endMiner(m.id));
-        foot.appendChild(end);
-      }
-
-      card.append(head, pc, foot);
+      const card = document.createElement('miner-card');
+      card.miner = m;
+      card.progress = p;
+      card.addEventListener('end-miner', (e) => endMiner(e.detail.id));
       box.appendChild(card);
     });
   }

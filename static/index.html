@@ -50,6 +50,7 @@
   <script src="/chart.umd.min.js" defer></script>
   <script src="/lightweight-charts.standalone.production.js" defer></script>
   <script src="/air-datepicker.js" defer></script>
+  <script src="/components.js" defer></script>
   <script src="/scripts.js" defer></script>
 </head>
 <body>
@@ -202,30 +203,12 @@
 
         <div class="live-ticker-wrap" id="live-ticker-wrap">
           <div class="live-ticker" id="live-ticker" aria-label="Live HEX market data">
-            <div class="ticker-item">
-              <span class="ticker-label">HEX Price</span>
-              <span class="ticker-value" id="price">$0.00000</span>
-            </div>
-            <div class="ticker-item">
-              <span class="ticker-label">T-Share Price</span>
-              <span class="ticker-value" id="tshare-price">$0.00</span>
-            </div>
-            <div class="ticker-item">
-              <span class="ticker-label">T-Share Rate</span>
-              <span class="ticker-value" id="tshare-rate">0 HEX</span>
-            </div>
-            <div class="ticker-item">
-              <span class="ticker-label">Payout / T-Share</span>
-              <span class="ticker-value" id="payout">0.00 HEX</span>
-            </div>
-            <div class="ticker-item">
-              <span class="ticker-label">Penalties</span>
-              <span class="ticker-value" id="penalties">0 HEX</span>
-            </div>
-            <div class="ticker-item">
-              <span class="ticker-label">Beat</span>
-              <span class="ticker-value" id="beat">0</span>
-            </div>
+            <ticker-item id="ticker-price" label="HEX Price" value="$0.00000"></ticker-item>
+            <ticker-item id="ticker-tshare-price" label="T-Share Price" value="$0.00"></ticker-item>
+            <ticker-item id="ticker-tshare-rate" label="T-Share Rate" value="0 HEX"></ticker-item>
+            <ticker-item id="ticker-payout" label="Payout / T-Share" value="0.00 HEX"></ticker-item>
+            <ticker-item id="ticker-penalties" label="Penalties" value="0 HEX"></ticker-item>
+            <ticker-item id="ticker-beat" label="Beat" value="0"></ticker-item>
             <span class="ticker-updated" id="last-updated" role="status">Waiting for data…</span>
           </div>
         </div>
@@ -296,26 +279,10 @@
     <section class="tab-content active" id="profile" role="tabpanel" aria-labelledby="tab-profile">
 
       <div class="profile-grid">
-        <div class="stat-card">
-          <strong>T-Shares Value</strong>
-          <span id="total-value">$0.00</span>
-        </div>
-        <div class="stat-card">
-          <strong>Liquid HEX</strong>
-          <span id="wallet-hex-value">0 HEX</span>
-          <span id="wallet-usd-value" style="font-size:1rem;color:var(--text-muted);">$0.00</span>
-        </div>
-        <div class="stat-card">
-          <strong>T-Shares</strong>
-          <span id="total-tshares">0.00</span>
-        </div>
-        <div class="stat-card">
-          <strong>Daily Interest</strong>
-          <div class="interest-values">
-            <span id="interest-hex">0.00 HEX</span>
-            <span id="interest-usd" style="color:var(--text-muted);">$0.00</span>
-          </div>
-        </div>
+        <stat-card id="card-total-value" label="T-Shares Value" value="$0.00"></stat-card>
+        <stat-card id="card-wallet-hex" label="Liquid HEX" value="0 HEX" subvalue="$0.00"></stat-card>
+        <stat-card id="card-total-tshares" label="T-Shares" value="0.00"></stat-card>
+        <stat-card id="card-daily-interest" label="Daily Interest" value="0.00 HEX" subvalue="$0.00"></stat-card>
       </div>
 
       <div class="card">
