@@ -8,12 +8,6 @@
 // ---------------------------------------------------------------------------
 // Base helpers
 // ---------------------------------------------------------------------------
-function createStyle(content) {
-  const style = document.createElement('style');
-  style.textContent = content;
-  return style;
-}
-
 // Shared CSS custom properties are inherited through shadow DOM boundaries.
 const BASE_STYLES = `
   :host {
@@ -70,7 +64,7 @@ class StatCard extends HTMLElement {
     const subvalue = this.getAttribute('subvalue') || '';
 
     this.shadowRoot.innerHTML = `
-      ${createStyle(BASE_STYLES + `
+      <style>${BASE_STYLES + `
         .card {
           background: var(--surface-hover);
           padding: 1.25rem 1rem;
@@ -104,7 +98,7 @@ class StatCard extends HTMLElement {
           font-size: 1rem;
           color: var(--text-muted);
         }
-      `)}
+      `}</style>
       <div class="card" part="card">
         <span class="label">${label}</span>
         <span class="value">${value}</span>
@@ -135,7 +129,7 @@ class TickerItem extends HTMLElement {
     const value = this.getAttribute('value') || '';
 
     this.shadowRoot.innerHTML = `
-      ${createStyle(BASE_STYLES + `
+      <style>${BASE_STYLES + `
         .item {
           background: var(--surface-hover);
           border: 1px solid var(--border);
@@ -169,7 +163,7 @@ class TickerItem extends HTMLElement {
           text-overflow: ellipsis;
           max-width: 100%;
         }
-      `)}
+      `}</style>
       <div class="item" part="item">
         <span class="label">${label}</span>
         <span class="value" id="ticker-value">${value}</span>
@@ -212,7 +206,7 @@ class ToastMessage extends HTMLElement {
     const message = this.textContent || '';
 
     this.shadowRoot.innerHTML = `
-      ${createStyle(BASE_STYLES + `
+      <style>${BASE_STYLES + `
         .toast {
           pointer-events: auto;
           padding: 0.75rem 1rem;
@@ -250,7 +244,7 @@ class ToastMessage extends HTMLElement {
           from { transform: translateX(100%); opacity: 0; }
           to { transform: translateX(0); opacity: 1; }
         }
-      `)}
+      `}</style>
       <div class="toast ${type}" part="toast" role="${type === 'danger' ? 'alert' : 'status'}">
         <span>${message}</span>
         <button class="close" aria-label="Close notification">&times;</button>
@@ -318,7 +312,7 @@ class MinerCard extends HTMLElement {
       : '';
 
     this.shadowRoot.innerHTML = `
-      ${createStyle(BASE_STYLES + `
+      <style>${BASE_STYLES + `
         .miner-card {
           background: var(--surface-hover);
           border: 1px solid var(--border);
@@ -441,7 +435,7 @@ class MinerCard extends HTMLElement {
         }
         .btn-danger { background: #b91c1c; color: #fff; }
         .btn-danger:hover { background: #991b1b; }
-      `)}
+      `}</style>
       <div class="${cardClass}" part="card">
         <div class="header">
           <div class="dates">
@@ -504,7 +498,7 @@ class SkeletonCard extends HTMLElement {
 
   render() {
     this.shadowRoot.innerHTML = `
-      ${createStyle(BASE_STYLES + `
+      <style>${BASE_STYLES + `
         .card {
           background: var(--surface-hover);
           border: 1px solid var(--border);
@@ -530,7 +524,7 @@ class SkeletonCard extends HTMLElement {
         .bar { height: 12px; border-radius: var(--radius-pill); width: 100%; }
         .footer { display: flex; justify-content: flex-end; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
         .badge { width: 60px; height: 24px; border-radius: var(--radius-pill); }
-      `)}
+      `}</style>
       <div class="card" part="card">
         <div class="header">
           <div class="dates">
@@ -577,7 +571,7 @@ class SettingsCard extends HTMLElement {
     const title = this.getAttribute('title') || '';
 
     this.shadowRoot.innerHTML = `
-      ${createStyle(BASE_STYLES + `
+      <style>${BASE_STYLES + `
         :host {
           display: block;
           margin-bottom: 1.25rem;
@@ -601,7 +595,7 @@ class SettingsCard extends HTMLElement {
           font-weight: inherit;
         }
         ::slotted(*) { box-sizing: border-box; }
-      `)}
+      `}</style>
       <div class="card" part="card">
         <h3 class="title">${title}</h3>
         <slot></slot>
@@ -631,7 +625,7 @@ class ChartCard extends HTMLElement {
     const title = this.getAttribute('title') || '';
 
     this.shadowRoot.innerHTML = `
-      ${createStyle(BASE_STYLES + `
+      <style>${BASE_STYLES + `
         :host {
           display: block;
         }
@@ -649,7 +643,7 @@ class ChartCard extends HTMLElement {
           line-height: 1.3;
           color: var(--text);
         }
-      `)}
+      `}</style>
       <div class="chart-card" part="card">
         <h4 class="title">${title}</h4>
         <slot></slot>
@@ -689,7 +683,7 @@ class AppModal extends HTMLElement {
     const isOpen = this.hasAttribute('open');
 
     this.shadowRoot.innerHTML = `
-      ${createStyle(BASE_STYLES + `
+      <style>${BASE_STYLES + `
         .backdrop {
           position: fixed;
           inset: 0;
@@ -746,7 +740,7 @@ class AppModal extends HTMLElement {
           background: var(--surface-hover);
         }
         ::slotted([slot="footer"]) { pointer-events: auto; }
-      `)}
+      `}</style>
       <div class="backdrop" part="backdrop">
         <div class="modal" part="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
           <div class="header">
@@ -811,7 +805,7 @@ class FilterTabs extends HTMLElement {
     `).join('');
 
     this.shadowRoot.innerHTML = `
-      ${createStyle(BASE_STYLES + `
+      <style>${BASE_STYLES + `
         .container { margin-bottom: 1rem; }
         .tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
         .tab {
@@ -841,7 +835,7 @@ class FilterTabs extends HTMLElement {
           font-family: var(--font);
         }
         .sort-select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,183,235,0.22); }
-      `)}
+      `}</style>
       <div class="container">
         <div class="tabs">${filtersHtml}</div>
         <div class="sort-row">
@@ -886,7 +880,7 @@ class LiveChartPanel extends HTMLElement {
     const title = this.getAttribute('title') || '';
 
     this.shadowRoot.innerHTML = `
-      ${createStyle(BASE_STYLES + `
+      <style>${BASE_STYLES + `
         :host { display: block; }
         .panel {
           background: var(--surface);
@@ -903,7 +897,7 @@ class LiveChartPanel extends HTMLElement {
           padding-bottom: 0.5rem;
           color: var(--text);
         }
-      `)}
+      `}</style>
       <div class="panel" part="panel">
         <h3 class="title">${title}</h3>
         <slot></slot>
@@ -932,7 +926,7 @@ class PortfolioPanel extends HTMLElement {
     const title = this.getAttribute('title') || '';
 
     this.shadowRoot.innerHTML = `
-      ${createStyle(BASE_STYLES + `
+      <style>${BASE_STYLES + `
         :host { display: block; }
         .panel {
           background: var(--surface);
@@ -949,7 +943,7 @@ class PortfolioPanel extends HTMLElement {
           padding-bottom: 0.5rem;
           color: var(--text);
         }
-      `)}
+      `}</style>
       <div class="panel" part="panel">
         <h3 class="title">${title}</h3>
         <slot></slot>
