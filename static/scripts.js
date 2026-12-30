@@ -1196,6 +1196,10 @@ function renderHistoryCharts() {
       S.charts[id].data.datasets[0].data = values;
       S.charts[id].data.datasets[0].backgroundColor = gradient;
       S.charts[id].options.plugins.tooltip.callbacks = {
+        title: (items) => {
+          if (!items.length) return '';
+          return `Day ${items[0].label}`;
+        },
         label: (ctx) => {
           const v = ctx.parsed.y;
           if (field === 'pricePulseX') return usd(v, 5);
@@ -1227,6 +1231,10 @@ function renderHistoryCharts() {
         options: (() => {
           const opts = baseChartOptions();
           opts.plugins.tooltip.callbacks = {
+            title: (items) => {
+              if (!items.length) return '';
+              return `Day ${items[0].label}`;
+            },
             label: (ctx) => {
               const v = ctx.parsed.y;
               if (field === 'pricePulseX') return usd(v, 5);
