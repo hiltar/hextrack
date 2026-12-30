@@ -1041,19 +1041,44 @@ async function refreshHistory() {
 
 function baseChartOptions() {
   return {
-    animation: false,
+    animation: { duration: 300 },
     responsive: true,
     maintainAspectRatio: false,
     interaction: { intersect: false, mode: 'index' },
     scales: {
-      x: { ticks: { color: '#9ca3af', maxTicksLimit: 12 }, grid: { color: '#374151' } },
-      y: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } }
+      x: {
+        ticks: { color: '#9ca3af', maxTicksLimit: 12, font: { size: 11 } },
+        grid: { color: 'rgba(55, 65, 81, 0.3)' }
+      },
+      y: {
+        ticks: { color: '#9ca3af', font: { size: 11 } },
+        grid: { color: 'rgba(55, 65, 81, 0.3)' }
+      }
     },
     plugins: {
       legend: { display: false },
-      tooltip: { backgroundColor: '#1a1d23', titleColor: '#fff', bodyColor: '#fff' }
+      tooltip: {
+        backgroundColor: 'rgba(26, 29, 35, 0.95)',
+        titleColor: '#e4e6eb',
+        bodyColor: '#9ca3af',
+        borderColor: '#374151',
+        borderWidth: 1,
+        padding: 12,
+        cornerRadius: 8,
+        displayColors: true,
+        boxPadding: 4,
+        titleFont: { size: 13, weight: '600' },
+        bodyFont: { size: 12 }
+      }
     }
   };
+}
+
+function createGradient(ctx, color, height) {
+  const gradient = ctx.createLinearGradient(0, 0, 0, height);
+  gradient.addColorStop(0, color + '40');
+  gradient.addColorStop(1, color + '05');
+  return gradient;
 }
 
 function renderHistoryCharts() {
@@ -1078,18 +1103,31 @@ function renderHistoryCharts() {
     const canvas = $(id);
     if (!canvas) return;
     const values = sorted.map(e => Number(e[field]) || 0);
+    const ctx = canvas.getContext('2d');
+    const gradient = createGradient(ctx, color, canvas.clientHeight || 300);
     if (S.charts[id]) {
       S.charts[id].data.labels = labels;
       S.charts[id].data.datasets[0].data = values;
-      S.charts[id].update('none');
+      S.charts[id].data.datasets[0].backgroundColor = gradient;
+      S.charts[id].update();
     } else {
-      S.charts[id] = new Chart(canvas.getContext('2d'), {
+      S.charts[id] = new Chart(ctx, {
         type: 'line',
         data: {
           labels,
           datasets: [{
-            label, data: values, borderColor: color, fill: false,
-            pointRadius: 0, pointHoverRadius: 5, tension: 0.25, spanGaps: true
+            label, data: values,
+            borderColor: color,
+            backgroundColor: gradient,
+            fill: true,
+            pointRadius: 0,
+            pointHoverRadius: 6,
+            pointHoverBackgroundColor: color,
+            pointHoverBorderColor: '#fff',
+            pointHoverBorderWidth: 2,
+            tension: 0.3,
+            spanGaps: true,
+            borderWidth: 2
           }]
         },
         options: baseChartOptions()
@@ -1468,11 +1506,30 @@ function initLiveChart() {
   if (liveChart) return;
   liveChart = LightweightCharts.createChart(el, {
     autoSize: true,
-    layout: { background: { color: '#1a1d23' }, textColor: '#e4e6eb' },
-    grid: { vertLines: { color: '#374151' }, horzLines: { color: '#374151' } },
-    timeScale: { timeVisible: true, secondsVisible: false },
-    rightPriceScale: { borderColor: '#374151' },
-    crosshair: { mode: LightweightCharts.CrosshairMode.Normal }
+    layout: {
+      background: { color: '#1a1d23' },
+      textColor: '#e4e6eb',
+      fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+      fontSize: 12
+    },
+    grid: { 
+      vertLines: { color: 'rgba(55, 65, 81, 0.3)' },
+      horzLines: { color: 'rgba(55, 65, 81, 0.3)' }
+    },
+    timeScale: { 
+      timeVisible: true, 
+      secondsVisible: false,
+      borderColor: '#374151'
+    },
+    rightPriceScale: { 
+      borderColor: '#374151',
+      scaleMargins: { top: 0.1, bottom: 0.1 }
+    },
+    crosshair: { 
+      mode: LightweightCharts.CrosshairMode.Normal,
+      vertLine: { color: '#00b7eb', width: 1, style: 2 },
+      horzLine: { color: '#00b7eb', width: 1, style: 2 }
+    }
   });
   createLiveSeries();
   subscribeLiveChartCrosshair();
@@ -1505,17 +1562,25 @@ function createLiveSeries() {
   const priceFormat = { type: 'custom', minMove: 0.00000001, formatter: priceFmt };
   if (liveChartType === 'line') {
     liveCandleSeries = addLiveSeriesCompat('line', {
-      color: '#00b7eb', lineWidth: 2, priceFormat, crosshairMarkerVisible: true
+      color: '#00b7eb', lineWidth: 2, priceFormat, crosshairMarkerVisible: true,
+      lineStyle: 0
     });
   } else if (liveChartType === 'area') {
     liveCandleSeries = addLiveSeriesCompat('area', {
-      lineColor: '#00b7eb', topColor: 'rgba(0,183,235,0.35)',
-      bottomColor: 'rgba(0,183,235,0.02)', lineWidth: 2, priceFormat
+      lineColor: '#00b7eb', 
+      topColor: 'rgba(0, 183, 235, 0.28)',
+      bottomColor: 'rgba(0, 183, 235, 0.02)',
+      lineWidth: 2, 
+      priceFormat,
+      lineStyle: 0,
+      crosshairMarkerVisible: true,
+      crosshairMarkerRadius: 4
     });
   } else {
     liveCandleSeries = addLiveSeriesCompat('candlestick', {
       upColor: '#22c55e', downColor: '#ef4444', borderVisible: false,
-      wickUpColor: '#22c55e', wickDownColor: '#ef4444', priceFormat
+      wickUpColor: '#22c55e', wickDownColor: '#ef4444', priceFormat,
+      priceLineColor: '#00b7eb'
     });
   }
 }
