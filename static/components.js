@@ -564,3 +564,57 @@ class SkeletonCard extends HTMLElement {
   }
 }
 customElements.define('skeleton-card', SkeletonCard);
+
+// ---------------------------------------------------------------------------
+// <settings-card> — Settings section card with slotted form content
+// Usage: <settings-card title="Live Data Settings"> ...form content... </settings-card>
+// Slotted content stays in light DOM so getElementById() continues to work.
+// ---------------------------------------------------------------------------
+class SettingsCard extends HTMLElement {
+  static get observedAttributes() { return ['title']; }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback() { this.render(); }
+  attributeChangedCallback() { this.render(); }
+
+  render() {
+    const title = this.getAttribute('title') || '';
+
+    this.shadowRoot.innerHTML = `
+      ${createStyle(BASE_STYLES + `
+        :host {
+          display: block;
+          margin-bottom: 1.25rem;
+        }
+        :host(:last-child) { margin-bottom: 0; }
+        .card {
+          background: var(--surface);
+          border: 1px solid var(--border);
+          border-radius: var(--radius);
+          padding: 1.25rem;
+          box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+        }
+        .title {
+          margin-bottom: 1rem;
+          font-size: 1.15rem;
+          line-height: 1.3;
+          border-bottom: 1px solid var(--border);
+          padding-bottom: 0.5rem;
+          overflow-wrap: anywhere;
+          color: var(--text);
+          font-weight: inherit;
+        }
+        ::slotted(*) { box-sizing: border-box; }
+      `)}
+      <div class="card" part="card">
+        <h3 class="title">${title}</h3>
+        <slot></slot>
+      </div>
+    `;
+  }
+}
+customElements.define('settings-card', SettingsCard);
