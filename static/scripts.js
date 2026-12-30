@@ -1307,6 +1307,14 @@ let portfolioRows = [];
 let portfolioFullRange = null;
 let portfolioView = null;
 let portfolioApplying = false;
+let portfolioLastUserAction = 0;
+
+function portfolioRangeIsFull(range) {
+  const full = portfolioFullRange;
+  return !!full && !!range
+    && range.from <= full.from + HEX_SECS_PER_DAY
+    && range.to >= full.to - HEX_SECS_PER_DAY;
+}
 
 function initPortfolioChart() {
   const el = $('portfolio-chart-container');
@@ -1323,8 +1331,26 @@ function initPortfolioChart() {
   });
   portfolioMarkers = LightweightCharts.createSeriesMarkers(portfolioSeries, []);
   portfolioChart.subscribeCrosshairMove(param => renderPortfolioLegend(param));
+
+  const markUserAction = () => { portfolioLastUserAction = Date.now(); };
+  let pointerDown = false;
+  el.addEventListener('wheel', markUserAction, { passive: true, capture: true });
+  el.addEventListener('touchstart', markUserAction, { passive: true, capture: true });
+  el.addEventListener('dblclick', markUserAction, { capture: true });
+  el.addEventListener('pointerdown', () => { pointerDown = true; markUserAction(); }, { capture: true });
+  el.addEventListener('pointermove', () => { if (pointerDown) markUserAction(); }, { capture: true });
+  window.addEventListener('pointerup', () => {
+    if (pointerDown) { pointerDown = false; markUserAction(); }
+  });
+
   portfolioChart.timeScale().subscribeVisibleTimeRangeChange(range => {
-    if (!portfolioApplying && range) portfolioView = { from: range.from, to: range.to };
+    if (range && !portfolioApplying) {
+      if (Date.now() - portfolioLastUserAction < 1000) {
+        portfolioView = portfolioRangeIsFull(range) ? null : { from: range.from, to: range.to };
+      } else if (!portfolioView && !portfolioRangeIsFull(range)) {
+        applyFullPortfolioRange();
+      }
+    }
     updatePortfolioZoomControls();
   });
 }
@@ -1367,7 +1393,7 @@ function buildPortfolioMarkers() {
 
 function portfolioLegendHtml(day, value) {
   const date = hexDayDate(day).toLocaleDateString(undefined, { dateStyle: 'medium' });
-  let html = `<span class="lcl-time">${date}</span>`
+  let html = `<span class="lcl-time">Day ${day} · ${date}</span>`
     + `<span class="lcl-item"><b>Value</b>${usd(value, 0)}</span>`;
   for (const m of S.txMarkers) {
     if (m.day !== day) continue;
@@ -1381,6 +1407,21 @@ function portfolioLegendHtml(day, value) {
   return html;
 }
 
+function positionPortfolioLegend(point) {
+  const legend = $('portfolio-chart-legend');
+  if (!legend || !point) return;
+  const container = legend.parentElement;
+  if (!container) return;
+  const lw = legend.offsetWidth;
+  const lh = legend.offsetHeight;
+  let x = point.x + 14;
+  let y = point.y + 14;
+  if (x + lw > container.clientWidth - 4) x = point.x - lw - 14;
+  if (y + lh > container.clientHeight - 4) y = point.y - lh - 14;
+  legend.style.left = `${Math.max(4, x)}px`;
+  legend.style.top = `${Math.max(4, y)}px`;
+}
+
 function renderPortfolioLegend(param) {
   const legend = $('portfolio-chart-legend');
   if (!legend) return;
@@ -1389,8 +1430,11 @@ function renderPortfolioLegend(param) {
     : null;
   if (point) {
     legend.innerHTML = portfolioLegendHtml(dayFromHexTimestamp(param.time), point.value);
+    positionPortfolioLegend(param.point);
     return;
   }
+  legend.style.left = '';
+  legend.style.top = '';
   const last = portfolioRows[portfolioRows.length - 1];
   legend.innerHTML = last
     ? portfolioLegendHtml(last.day, last.value)
@@ -1413,7 +1457,7 @@ function updatePortfolioZoomControls() {
   if (!status || !range || !portfolioFullRange) return;
   const full = portfolioFullRange;
   const minSpan = PORTFOLIO_MIN_VISIBLE_DAYS * HEX_SECS_PER_DAY;
-  const isFull = range.from <= full.from + minSpan && range.to >= full.to - minSpan;
+  const isFull = portfolioRangeIsFull(range);
   if (isFull) {
     status.textContent = 'Full history';
   } else {
@@ -1438,16 +1482,16 @@ function applyPortfolioRange(range) {
   updatePortfolioZoomControls();
 }
 
-function fitPortfolioContent() {
-  if (!portfolioChart) return;
+function applyFullPortfolioRange() {
+  if (!portfolioChart || !portfolioFullRange) return;
   portfolioView = null;
   portfolioApplying = true;
-  try { portfolioChart.timeScale().fitContent(); } finally { portfolioApplying = false; }
+  try { portfolioChart.timeScale().setVisibleRange({ ...portfolioFullRange }); } finally { portfolioApplying = false; }
   updatePortfolioZoomControls();
 }
 
 function resetPortfolioZoom() {
-  if (portfolioFullRange) fitPortfolioContent();
+  applyFullPortfolioRange();
 }
 
 function zoomPortfolioChart(factor) {
@@ -1486,9 +1530,7 @@ function renderPortfolioChart() {
   const p = $('hist-growth-pct');
   if (p) { p.textContent = `${growth >= 0 ? '+' : ''}${fmt(pct, 2)}%`; p.style.color = col; }
 
-  const desiredFull = !portfolioView || (portfolioFullRange
-    && portfolioView.from <= portfolioFullRange.from + HEX_SECS_PER_DAY
-    && portfolioView.to >= portfolioFullRange.to - HEX_SECS_PER_DAY);
+  const desiredFull = !portfolioView || portfolioRangeIsFull(portfolioView);
   portfolioApplying = true;
   try {
     portfolioFullRange = { from: rows[0].time, to: rows[rows.length - 1].time };
@@ -1496,7 +1538,7 @@ function renderPortfolioChart() {
     portfolioMarkers.setMarkers(buildPortfolioMarkers());
     if (desiredFull) {
       portfolioView = null;
-      portfolioChart.timeScale().fitContent();
+      portfolioChart.timeScale().setVisibleRange({ ...portfolioFullRange });
     } else {
       const clamped = clampPortfolioRange(portfolioView);
       portfolioView = { from: clamped.from, to: clamped.to };
