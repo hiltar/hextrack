@@ -1133,28 +1133,28 @@ function baseChartOptions() {
     interaction: { intersect: false, mode: 'index' },
     scales: {
       x: {
-        ticks: { color: '#9ca3af', maxTicksLimit: 12, font: { size: 11 } },
-        grid: { color: 'rgba(55, 65, 81, 0.3)' }
+        ticks: { color: '#929fb3', maxTicksLimit: 12, font: { size: 11, family: 'Inter, system-ui, sans-serif' } },
+        grid: { color: 'rgba(148, 163, 184, 0.10)' }
       },
       y: {
-        ticks: { color: '#9ca3af', font: { size: 11 } },
-        grid: { color: 'rgba(55, 65, 81, 0.3)' }
+        ticks: { color: '#929fb3', font: { size: 11, family: 'Inter, system-ui, sans-serif' } },
+        grid: { color: 'rgba(148, 163, 184, 0.10)' }
       }
     },
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: 'rgba(26, 29, 35, 0.95)',
-        titleColor: '#e4e6eb',
-        bodyColor: '#9ca3af',
-        borderColor: '#374151',
+        backgroundColor: 'rgba(13, 18, 28, 0.98)',
+        titleColor: '#f8fafc',
+        bodyColor: '#b6c0d0',
+        borderColor: '#202c3f',
         borderWidth: 1,
         padding: 12,
-        cornerRadius: 8,
+        cornerRadius: 12,
         displayColors: true,
         boxPadding: 4,
-        titleFont: { size: 13, weight: '600' },
-        bodyFont: { size: 12 }
+        titleFont: { size: 13, weight: '600', family: 'Inter, system-ui, sans-serif' },
+        bodyFont: { size: 12, family: 'Inter, system-ui, sans-serif' }
       }
     }
   };
@@ -1178,10 +1178,10 @@ function renderHistoryCharts() {
   setText('daily-payout-value', `${fmt(last.dailyPayoutHEX || 0, 0)} HEX`);
 
   const defs = [
-    ['priceChart', 'HEX Price', 'pricePulseX', '#00b7eb'],
-    ['tshareRateChart', 'T-Share Rate', 'tshareRateHEX', '#00cc99'],
-    ['payoutPerTshareChart', 'Payout Per T-Share', 'payoutPerTshareHEX', '#9966ff'],
-    ['dailyPayoutChart', 'Daily Payout', 'dailyPayoutHEX', '#ff6f61']
+    ['priceChart', 'HEX Price', 'pricePulseX', '#22d3ee'],
+    ['tshareRateChart', 'T-Share Rate', 'tshareRateHEX', '#34d399'],
+    ['payoutPerTshareChart', 'Payout Per T-Share', 'payoutPerTshareHEX', '#a78bfa'],
+    ['dailyPayoutChart', 'Daily Payout', 'dailyPayoutHEX', '#fb7185']
   ];
   const labels = sorted.map(e => e.currentDay);
 
@@ -1258,10 +1258,10 @@ const TX_MARKER_MAX_PAGES = 10;
 const TX_MARKER_RETRY_MS = 30000;
 const TX_MARKER_KINDS = ['received', 'sent', 'buy', 'sell'];
 const TX_MARKER_STYLE = {
-  received: { label: 'Received', color: '#00b7eb', pointStyle: 'triangle' },
-  buy: { label: 'Buy', color: '#22c55e', pointStyle: 'triangle' },
+  received: { label: 'Received', color: '#22d3ee', pointStyle: 'triangle' },
+  buy: { label: 'Buy', color: '#34d399', pointStyle: 'triangle' },
   sent: { label: 'Sent', color: '#f59e0b', pointStyle: 'circle' },
-  sell: { label: 'Sell', color: '#ef4444', pointStyle: 'circle' }
+  sell: { label: 'Sell', color: '#fb7185', pointStyle: 'circle' }
 };
 
 const hexDayFromUnix = ts => Math.max(0, Math.floor((ts - HEX_DAY_ZERO_UNIX) / HEX_SECS_PER_DAY));
@@ -1473,8 +1473,8 @@ function buildPortfolioDatasets(rows) {
   const datasets = [{
     label: 'Portfolio Value',
     data: rows.map(r => ({ x: r.day, y: r.value })),
-    borderColor: '#00b7eb',
-    backgroundColor: 'rgba(0,183,235,0.15)',
+    borderColor: '#22d3ee',
+    backgroundColor: 'rgba(34,211,238,0.15)',
     borderWidth: 3,
     tension: 0.25,
     fill: true,
@@ -1563,8 +1563,8 @@ function renderPortfolioChart() {
     o.scales.x.max = view.max;
     o.scales.x.ticks.precision = 0;
     o.scales.x.ticks.callback = v => String(Math.round(v));
-    o.scales.x.title = { display: true, text: 'Day', color: '#9ca3af' };
-    o.scales.y.title = { display: true, text: 'Portfolio Value', color: '#9ca3af' };
+    o.scales.x.title = { display: true, text: 'Day', color: '#929fb3' };
+    o.scales.y.title = { display: true, text: 'Portfolio Value', color: '#929fb3' };
     o.scales.y.ticks.callback = v => usd(v, 0);
     o.interaction = { mode: 'nearest', intersect: false };
     o.plugins.legend = {
@@ -1619,28 +1619,28 @@ function initLiveChart() {
   liveChart = LightweightCharts.createChart(el, {
     autoSize: true,
     layout: {
-      background: { color: '#1a1d23' },
-      textColor: '#e4e6eb',
-      fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+      background: { color: '#111824' },
+      textColor: '#e7edf7',
+      fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
       fontSize: 12
     },
     grid: { 
-      vertLines: { color: 'rgba(55, 65, 81, 0.3)' },
-      horzLines: { color: 'rgba(55, 65, 81, 0.3)' }
+      vertLines: { color: 'rgba(148, 163, 184, 0.10)' },
+      horzLines: { color: 'rgba(148, 163, 184, 0.10)' }
     },
     timeScale: { 
       timeVisible: true, 
       secondsVisible: false,
-      borderColor: '#374151'
+      borderColor: '#202c3f'
     },
     rightPriceScale: { 
-      borderColor: '#374151',
+      borderColor: '#202c3f',
       scaleMargins: { top: 0.1, bottom: 0.1 }
     },
     crosshair: { 
       mode: LightweightCharts.CrosshairMode.Normal,
-      vertLine: { color: '#00b7eb', width: 1, style: 2 },
-      horzLine: { color: '#00b7eb', width: 1, style: 2 }
+      vertLine: { color: '#22d3ee', width: 1, style: 2 },
+      horzLine: { color: '#22d3ee', width: 1, style: 2 }
     }
   });
   createLiveSeries();
@@ -1674,14 +1674,14 @@ function createLiveSeries() {
   const priceFormat = { type: 'custom', minMove: 0.00000001, formatter: priceFmt };
   if (liveChartType === 'line') {
     liveCandleSeries = addLiveSeriesCompat('line', {
-      color: '#00b7eb', lineWidth: 2, priceFormat, crosshairMarkerVisible: true,
+      color: '#22d3ee', lineWidth: 2, priceFormat, crosshairMarkerVisible: true,
       lineStyle: 0
     });
   } else if (liveChartType === 'area') {
     liveCandleSeries = addLiveSeriesCompat('area', {
-      lineColor: '#00b7eb', 
-      topColor: 'rgba(0, 183, 235, 0.28)',
-      bottomColor: 'rgba(0, 183, 235, 0.02)',
+      lineColor: '#22d3ee',
+      topColor: 'rgba(34, 211, 238, 0.28)',
+      bottomColor: 'rgba(34, 211, 238, 0.02)',
       lineWidth: 2, 
       priceFormat,
       lineStyle: 0,
@@ -1690,9 +1690,9 @@ function createLiveSeries() {
     });
   } else {
     liveCandleSeries = addLiveSeriesCompat('candlestick', {
-      upColor: '#22c55e', downColor: '#ef4444', borderVisible: false,
-      wickUpColor: '#22c55e', wickDownColor: '#ef4444', priceFormat,
-      priceLineColor: '#00b7eb'
+      upColor: '#34d399', downColor: '#fb7185', borderVisible: false,
+      wickUpColor: '#34d399', wickDownColor: '#fb7185', priceFormat,
+      priceLineColor: '#22d3ee'
     });
   }
 }
@@ -1769,7 +1769,11 @@ function renderLiveChartView({ fit = false } = {}) {
 function switchChartType(type) {
   if (!type || type === liveChartType) return;
   liveChartType = type;
-  document.querySelectorAll('.chart-type-btn').forEach(b => b.classList.toggle('active', b.dataset.type === type));
+  document.querySelectorAll('.chart-type-btn').forEach(b => {
+    const selected = b.dataset.type === type;
+    b.classList.toggle('active', selected);
+    b.setAttribute('aria-pressed', String(selected));
+  });
   if (!liveChart) return;
   createLiveSeries();
   liveLastRendered = [];
@@ -1780,7 +1784,9 @@ function setTimeframe(minutes) {
   if (!minutes || minutes === liveTimeframeMinutes) return;
   liveTimeframeMinutes = minutes;
   document.querySelectorAll('.timeframe-btn').forEach(b => {
-    b.classList.toggle('active', Number(b.dataset.minutes) === minutes);
+    const selected = Number(b.dataset.minutes) === minutes;
+    b.classList.toggle('active', selected);
+    b.setAttribute('aria-pressed', String(selected));
   });
   liveLastRendered = [];
   renderLiveChartView({ fit: true });
@@ -1887,18 +1893,33 @@ function formatUptime(secs) {
 function renderStatus(s) {
   const el = $('status-panel');
   if (!el || !s) return;
-  const parts = [
-    `v${s.version || '—'}`,
-    `uptime ${formatUptime(s.uptime_secs)}`,
-    `${String(s.active_rpc || '—').replace(/^https?:\/\//, '')}`,
-    `day ${Math.floor(Number(s.hex_day_today) || 0)}`,
-    `tx ${s.tx_history_wallets ?? 0} wallets`,
-    `miners ${s.miners_active ?? 0}/${s.miners_completed ?? 0}`
+  const items = [
+    ['Version', `v${s.version || '—'}`],
+    ['Uptime', formatUptime(s.uptime_secs)],
+    ['RPC endpoint', String(s.active_rpc || '—').replace(/^https?:\/\//, '')],
+    ['HEX day', String(Math.floor(Number(s.hex_day_today) || 0))],
+    ['Transaction wallets', String(s.tx_history_wallets ?? 0)],
+    ['Miners', `${s.miners_active ?? 0} active · ${s.miners_completed ?? 0} completed`]
   ];
   if (s.backfill?.running) {
-    parts.push(`backfill ${s.backfill.phase} ${s.backfill.done}/${s.backfill.total}`);
+    items.push(['Backfill', `${s.backfill.phase} · ${s.backfill.done}/${s.backfill.total}`]);
   }
-  el.textContent = parts.join(' • ');
+
+  const grid = document.createElement('div');
+  grid.className = 'status-grid';
+  items.forEach(([label, value]) => {
+    const item = document.createElement('div');
+    item.className = 'status-item';
+    const labelEl = document.createElement('span');
+    labelEl.className = 'status-label';
+    labelEl.textContent = label;
+    const valueEl = document.createElement('span');
+    valueEl.className = 'status-value';
+    valueEl.textContent = value;
+    item.append(labelEl, valueEl);
+    grid.appendChild(item);
+  });
+  el.replaceChildren(grid);
 }
 
 async function loadStatus() {

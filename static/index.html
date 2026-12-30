@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0f1115">
+  <meta name="theme-color" content="#080b12">
   <meta name="description" content="HEXTRACK — live HEX price, T-share rate, payouts, portfolio history and stake tracking on PulseChain.">
   <meta name="referrer" content="no-referrer">
   <title>HEXTRACK — HEX Portfolio &amp; Live Charts</title>
@@ -183,8 +183,13 @@
       <div class="header-bar">
 
         <div class="brand">
-          <img class="logo" src="/icon.webp" alt="HEXTRACK logo" width="32" height="32">
-          <span class="app-title">HEXTRACK</span>
+          <span class="logo-shell">
+            <img class="logo" src="/icon.webp" alt="HEXTRACK logo" width="32" height="32">
+          </span>
+          <span class="brand-copy">
+            <span class="app-title">HEXTRACK</span>
+            <span class="brand-subtitle">PulseChain portfolio</span>
+          </span>
         </div>
 
         <div class="ticker-head">
@@ -278,14 +283,20 @@
     <!-- ========== PROFILE ========== -->
     <section class="tab-content active" id="profile" role="tabpanel" aria-labelledby="tab-profile">
 
-      <div class="profile-grid">
-        <stat-card id="card-total-value" label="T-Shares Value" value="$0.00"></stat-card>
-        <stat-card id="card-wallet-hex" label="Liquid HEX" value="0 HEX" subvalue="$0.00"></stat-card>
-        <stat-card id="card-total-tshares" label="T-Shares" value="0.00"></stat-card>
-        <stat-card id="card-daily-interest" label="Daily Interest" value="0.00 HEX" subvalue="$0.00"></stat-card>
+      <div class="section-intro">
+        <span class="eyebrow">Portfolio overview</span>
+        <h1>Your HEX, in focus.</h1>
+        <p>Follow your stake, liquid balance and mining progress with a clear view of what matters now.</p>
       </div>
 
-      <portfolio-panel heading="Historical Portfolio Value">
+      <div class="profile-grid">
+        <stat-card id="card-total-value" label="T-Shares Value" value="$0.00" icon="coins" tone="cyan"></stat-card>
+        <stat-card id="card-wallet-hex" label="Liquid HEX" value="0 HEX" subvalue="$0.00" icon="wallet" tone="violet"></stat-card>
+        <stat-card id="card-total-tshares" label="T-Shares" value="0.00" icon="layers" tone="blue"></stat-card>
+        <stat-card id="card-daily-interest" label="Daily Interest" value="0.00 HEX" subvalue="$0.00" icon="trend" tone="green"></stat-card>
+      </div>
+
+      <portfolio-panel heading="Historical Portfolio Value" description="A day-by-day view of your portfolio, with transaction markers and zoom controls.">
         <div class="card-actions portfolio-chart-actions mb-1">
           <span class="portfolio-chart-status" id="portfolio-zoom-status">Full history</span>
           <button class="btn btn-secondary btn-sm" id="portfolio-zoom-out" type="button">Zoom out</button>
@@ -317,11 +328,14 @@
         </div>
       </portfolio-panel>
 
-      <div class="card">
+      <div class="card miners-card">
         <div class="card-head-row">
-          <h3>Active Miners</h3>
+          <div>
+            <h3>Active miners</h3>
+            <p class="card-subtitle">Maturity, T-Shares and wallet activity in one place.</p>
+          </div>
           <div class="card-actions">
-            <button id="tx-history-btn" class="btn btn-secondary btn-sm" type="button">Transaction History</button>
+            <button id="tx-history-btn" class="btn btn-secondary btn-sm" type="button">Transaction history</button>
           </div>
         </div>
         <div id="active-miners">
@@ -334,19 +348,25 @@
     <!-- ========== CHARTS ========== -->
     <section class="tab-content" id="charts" role="tabpanel" aria-labelledby="tab-charts">
 
-      <live-chart-panel heading="Live Chart">
+      <div class="section-intro">
+        <span class="eyebrow">Market intelligence</span>
+        <h1>Read the market.</h1>
+        <p>Explore live price action and long-term HEX metrics without losing the signal in the noise.</p>
+      </div>
+
+      <live-chart-panel heading="Live chart" description="Candles, lines and timeframes for the latest PulseChain market movement.">
         <div class="live-chart-controls mb-1">
           <div class="chart-type-toggle" role="group" aria-label="Chart type">
-            <button class="chart-type-btn active" type="button" data-type="candles">Candles</button>
-            <button class="chart-type-btn" type="button" data-type="line">Line</button>
-            <button class="chart-type-btn" type="button" data-type="area">Area</button>
+            <button class="chart-type-btn active" type="button" data-type="candles" aria-pressed="true">Candles</button>
+            <button class="chart-type-btn" type="button" data-type="line" aria-pressed="false">Line</button>
+            <button class="chart-type-btn" type="button" data-type="area" aria-pressed="false">Area</button>
           </div>
           <div class="live-chart-timeframes" role="group" aria-label="Timeframe">
-            <button class="timeframe-btn" type="button" data-minutes="60">1H</button>
-            <button class="timeframe-btn" type="button" data-minutes="360">6H</button>
-            <button class="timeframe-btn active" type="button" data-minutes="1440">24H</button>
-            <button class="timeframe-btn" type="button" data-minutes="4320">3D</button>
-            <button class="timeframe-btn" type="button" data-minutes="10080">7D</button>
+            <button class="timeframe-btn" type="button" data-minutes="60" aria-pressed="false">1H</button>
+            <button class="timeframe-btn" type="button" data-minutes="360" aria-pressed="false">6H</button>
+            <button class="timeframe-btn active" type="button" data-minutes="1440" aria-pressed="true">24H</button>
+            <button class="timeframe-btn" type="button" data-minutes="4320" aria-pressed="false">3D</button>
+            <button class="timeframe-btn" type="button" data-minutes="10080" aria-pressed="false">7D</button>
           </div>
         </div>
 
@@ -378,25 +398,25 @@
       </live-chart-panel>
 
       <div class="charts-grid">
-        <chart-card heading="HEX Price">
+        <chart-card heading="HEX price" description="Historical price in PulseChain markets.">
           <span class="chart-metric" id="price-value">$0.0000</span>
           <div class="chart-container">
             <canvas id="priceChart" role="img" aria-label="HEX price history chart"></canvas>
           </div>
         </chart-card>
-        <chart-card heading="T-Share Rate">
+        <chart-card heading="T-Share rate" description="The HEX required to mint one T-Share over time.">
           <span class="chart-metric" id="tshare-rate-value">0.00 HEX</span>
           <div class="chart-container">
             <canvas id="tshareRateChart" role="img" aria-label="T-share rate history chart"></canvas>
           </div>
         </chart-card>
-        <chart-card heading="Payout Per T-Share">
+        <chart-card heading="Payout per T-Share" description="Daily HEX payout earned by each T-Share.">
           <span class="chart-metric" id="payout-per-tshare-value">0.000 HEX</span>
           <div class="chart-container">
             <canvas id="payoutPerTshareChart" role="img" aria-label="Payout per T-share history chart"></canvas>
           </div>
         </chart-card>
-        <chart-card heading="Daily Payout">
+        <chart-card heading="Daily payout" description="HEX distributed to T-Share holders each day.">
           <span class="chart-metric" id="daily-payout-value">0.00 HEX</span>
           <div class="chart-container">
             <canvas id="dailyPayoutChart" role="img" aria-label="Daily payout history chart"></canvas>
@@ -409,7 +429,14 @@
     <!-- ========== SETTINGS ========== -->
     <section class="tab-content" id="settings" role="tabpanel" aria-labelledby="tab-settings">
 
-      <settings-card heading="Live Data Settings">
+      <div class="section-intro">
+        <span class="eyebrow">Control center</span>
+        <h1>Make it yours.</h1>
+        <p>Tune refreshes, wallets and miner tracking. Changes are saved to your self-hosted dashboard.</p>
+      </div>
+
+      <div class="settings-grid">
+      <settings-card heading="Live data" description="Choose how often the dashboard requests fresh market data.">
         <div class="form-group">
           <label for="frequency">Update Frequency (minutes)</label>
           <div class="input-group">
@@ -420,7 +447,7 @@
         </div>
       </settings-card>
 
-      <settings-card heading="Live Chart Settings">
+      <settings-card heading="Live chart" description="Set the default range and candle width used by the live chart.">
         <div class="form-row">
           <div class="form-group">
             <label for="live-chart-range-hours">Time Range — Hours</label>
@@ -436,7 +463,7 @@
         <button class="btn btn-primary" id="save-live-chart-settings-btn" type="button">Save Live Chart Settings</button>
       </settings-card>
 
-      <settings-card heading="Wallet Addresses">
+      <settings-card heading="Wallet addresses" description="Optionally follow liquid HEX and stakes for one or more PulseChain wallets.">
         <div class="form-group">
           <label for="wallet-addresses">Address</label>
           <textarea class="form-input" id="wallet-addresses" rows="3" spellcheck="false"
@@ -450,7 +477,7 @@
         </div>
       </settings-card>
 
-      <settings-card heading="Liquid HEX Settings">
+      <settings-card heading="Liquid HEX" description="Set a manual balance to use when no wallet address is configured.">
         <div class="form-group">
           <label for="liquid-hex">Liquid HEX Amount</label>
           <div class="input-group">
@@ -462,7 +489,7 @@
         </div>
       </settings-card>
 
-      <settings-card heading="Historical Chart Settings">
+      <settings-card heading="Historical charts" description="Choose the HEX day where historical charts begin.">
         <div class="form-group">
           <label for="hist-start-day">Starting Day</label>
           <div class="input-group">
@@ -472,8 +499,9 @@
           </div>
         </div>
       </settings-card>
+      </div>
 
-      <settings-card heading="Miners">
+      <settings-card heading="Miner management" description="Add a stake manually or review every miner you are tracking.">
         <div class="form-row">
           <div class="form-group">
             <label for="start-date">Start Date</label>
@@ -504,7 +532,7 @@
         <button class="btn btn-secondary" id="view-existing-miners-btn" type="button">View Existing Miners</button>
       </settings-card>
 
-      <settings-card heading="Diagnostics">
+      <settings-card heading="Diagnostics" description="Inspect the server, RPC connection and background data jobs.">
         <div id="status-panel" class="status-panel" role="status">Loading…</div>
       </settings-card>
 
@@ -554,6 +582,13 @@
       <button class="btn btn-secondary" id="existing-miners-close-footer" type="button">Close</button>
     </div>
   </dialog>
+
+  <footer class="app-footer">
+    <div class="container footer-inner">
+      <span><span class="footer-brand">HEXTRACK</span><span class="footer-separator">/</span>Self-hosted on PulseChain</span>
+      <span>Live data refreshes automatically</span>
+    </div>
+  </footer>
 
   <!-- ================= TOASTS ================= -->
   <div class="notification-container" id="notification-container"></div>
