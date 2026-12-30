@@ -285,15 +285,12 @@
         <stat-card id="card-daily-interest" label="Daily Interest" value="0.00 HEX" subvalue="$0.00"></stat-card>
       </div>
 
-      <div class="card">
-        <div class="card-head-row">
-          <h3>Historical Portfolio Value</h3>
-          <div class="card-actions portfolio-chart-actions">
-            <span class="portfolio-chart-status" id="portfolio-zoom-status">Full history</span>
-            <button class="btn btn-secondary btn-sm" id="portfolio-zoom-out" type="button">Zoom out</button>
-            <button class="btn btn-secondary btn-sm" id="portfolio-zoom-in" type="button">Zoom in</button>
-            <button class="btn btn-secondary btn-sm" id="portfolio-zoom-reset" type="button">Reset</button>
-          </div>
+      <portfolio-panel title="Historical Portfolio Value">
+        <div class="card-actions portfolio-chart-actions" style="margin-bottom:1rem;">
+          <span class="portfolio-chart-status" id="portfolio-zoom-status">Full history</span>
+          <button class="btn btn-secondary btn-sm" id="portfolio-zoom-out" type="button">Zoom out</button>
+          <button class="btn btn-secondary btn-sm" id="portfolio-zoom-in" type="button">Zoom in</button>
+          <button class="btn btn-secondary btn-sm" id="portfolio-zoom-reset" type="button">Reset</button>
         </div>
         <div class="history-stats">
           <div>
@@ -319,7 +316,7 @@
                   aria-label="Historical portfolio value chart. Scroll to zoom and drag to pan."
                   title="Scroll to zoom · drag to pan"></canvas>
         </div>
-      </div>
+      </portfolio-panel>
 
       <div class="card">
         <div class="card-head-row">
@@ -338,22 +335,19 @@
     <!-- ========== CHARTS ========== -->
     <section class="tab-content" id="charts" role="tabpanel" aria-labelledby="tab-charts">
 
-      <div class="card">
-        <div class="card-head-row">
-          <h3>Live Chart</h3>
-          <div class="live-chart-controls">
-            <div class="chart-type-toggle" role="group" aria-label="Chart type">
-              <button class="chart-type-btn active" type="button" data-type="candles">Candles</button>
-              <button class="chart-type-btn" type="button" data-type="line">Line</button>
-              <button class="chart-type-btn" type="button" data-type="area">Area</button>
-            </div>
-            <div class="live-chart-timeframes" role="group" aria-label="Timeframe">
-              <button class="timeframe-btn" type="button" data-minutes="60">1H</button>
-              <button class="timeframe-btn" type="button" data-minutes="360">6H</button>
-              <button class="timeframe-btn active" type="button" data-minutes="1440">24H</button>
-              <button class="timeframe-btn" type="button" data-minutes="4320">3D</button>
-              <button class="timeframe-btn" type="button" data-minutes="10080">7D</button>
-            </div>
+      <live-chart-panel title="Live Chart">
+        <div class="live-chart-controls" style="margin-bottom:1rem;">
+          <div class="chart-type-toggle" role="group" aria-label="Chart type">
+            <button class="chart-type-btn active" type="button" data-type="candles">Candles</button>
+            <button class="chart-type-btn" type="button" data-type="line">Line</button>
+            <button class="chart-type-btn" type="button" data-type="area">Area</button>
+          </div>
+          <div class="live-chart-timeframes" role="group" aria-label="Timeframe">
+            <button class="timeframe-btn" type="button" data-minutes="60">1H</button>
+            <button class="timeframe-btn" type="button" data-minutes="360">6H</button>
+            <button class="timeframe-btn active" type="button" data-minutes="1440">24H</button>
+            <button class="timeframe-btn" type="button" data-minutes="4320">3D</button>
+            <button class="timeframe-btn" type="button" data-minutes="10080">7D</button>
           </div>
         </div>
 
@@ -382,7 +376,7 @@
             <span class="lcl-time">Waiting for data…</span>
           </div>
         </div>
-      </div>
+      </live-chart-panel>
 
       <div class="charts-grid">
         <chart-card title="HEX Price">
