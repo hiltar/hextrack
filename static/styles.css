@@ -186,6 +186,11 @@ a:hover {
     min-width: 0;
 }
 
+.ticker-head {
+    grid-area: ticker-head;
+    display: none; /* mobile only */
+}
+
 .live-ticker-wrap { 
     grid-area: ticker; 
     min-width: 0; 
@@ -350,7 +355,6 @@ a:hover {
 }
 
 /* ============ Live data ticker ============ */
-.ticker-head { display: none; } /* mobile only */
 
 .live-ticker {
     display: flex;
@@ -1711,32 +1715,31 @@ textarea.form-input {
 }
 
 @media (max-width: 640px) {
-    /* Mobile: Row 1 = Brand, Row 2 = Ticker (Side hidden) */
+    /* Mobile: Row 1 = Brand + Live Data title/toggle, Row 2 = Ticker */
     .header-bar {
-        grid-template-columns: 1fr;
+        grid-template-columns: 1fr auto;
         grid-template-areas:
-            "brand"
-            "ticker";
+            "brand ticker-head"
+            "ticker ticker";
         text-align: center;
         row-gap: 0.45rem;
         padding: 0.65rem 0;
     }
     .brand { 
-        justify-content: center; 
+        justify-content: flex-start;
         max-width: 100%;
     }
     .app-title { font-size: 1.1rem; }
     
-    /* Hide pill and timer on mobile */
-    .header-side { display: none; } 
+    /* Hide connection pill and refresh timer on mobile — LIVE DATA title shows status */
+    .header-side { display: none; }
     
-    /* Show the LIVE DATA status title */
+    /* Show the LIVE DATA status title in top-right corner */
     .ticker-head { 
         display: flex; 
         align-items: center; 
-        justify-content: space-between; 
+        justify-content: flex-end; 
         gap: 0.5rem; 
-        margin-bottom: 0.4rem; 
     }
     .ticker-toggle { display: inline-flex; }
     
@@ -1761,7 +1764,6 @@ textarea.form-input {
         scroll-snap-align: start;
     }
     .live-ticker-wrap.collapsed .live-ticker { display: none; }
-    .live-ticker-wrap.collapsed .ticker-toggle .chevron,
     .ticker-toggle[aria-expanded="false"] .chevron {
         transform: rotate(180deg);
     }
