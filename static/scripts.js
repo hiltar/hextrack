@@ -81,7 +81,9 @@ const S = {
   portfolioView: null,
   hexETag: LS.get('hexjson-etag') || '',
   minerSort: LS.get('miner-sort') || 'endDate',
-  minerFilter: LS.get('miner-filter') || 'active'
+  minerFilter: LS.get('miner-filter') || 'active',
+  minersLoading: true,
+  historyLoading: true
 };
 window.HEXJSON_CACHE = S.hexjson;
 const RING_C = 2 * Math.PI * 16;
@@ -750,6 +752,38 @@ function sortMiners(list) {
   return [...list].sort(sorters[S.minerSort] || sorters.endDate);
 }
 
+function renderMinerSkeletons(count = 3) {
+  const box = $('active-miners');
+  if (!box) return;
+  box.innerHTML = '';
+  for (let i = 0; i < count; i++) {
+    const card = document.createElement('div');
+    card.className = 'miner-card skeleton-card';
+    card.innerHTML = `
+      <div class="miner-card-header">
+        <div class="miner-dates">
+          <div class="skeleton skeleton-text" style="width:60px;height:12px"></div>
+          <div class="skeleton skeleton-text" style="width:80px;height:16px;margin-top:4px"></div>
+          <div class="skeleton skeleton-text" style="width:60px;height:12px;margin-top:8px"></div>
+          <div class="skeleton skeleton-text" style="width:80px;height:16px;margin-top:4px"></div>
+        </div>
+        <div class="miner-tshares">
+          <div class="skeleton skeleton-text" style="width:50px;height:12px"></div>
+          <div class="skeleton skeleton-text" style="width:70px;height:20px;margin-top:4px"></div>
+        </div>
+      </div>
+      <div class="miner-progress-container">
+        <div class="skeleton skeleton-text" style="width:100%;height:12px;margin-bottom:8px"></div>
+        <div class="skeleton skeleton-bar" style="width:100%;height:12px"></div>
+      </div>
+      <div class="miner-card-footer">
+        <div class="skeleton skeleton-text" style="width:60px;height:24px"></div>
+      </div>
+    `;
+    box.appendChild(card);
+  }
+}
+
 function renderMiners() {
   const active = S.miners.filter(m => m.status !== 'completed');
   const completed = S.miners.filter(m => m.status === 'completed');
@@ -759,6 +793,10 @@ function renderMiners() {
 
   const box = $('active-miners');
   if (box) {
+    if (S.minersLoading) {
+      renderMinerSkeletons(3);
+      return;
+    }
     box.innerHTML = '';
     
     // Filter tabs
@@ -967,15 +1005,20 @@ function renderMiners() {
 }
 
 async function refreshMiners() {
+  S.minersLoading = true;
+  renderMiners();
   try {
     const r = await fetch('/api/miners', { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const m = await r.json();
     S.miners = Array.isArray(m) ? m : [];
+    S.minersLoading = false;
     renderMiners();
     if (profileVisible()) renderPortfolioChart();
   } catch (e) {
     console.error('Miners fetch failed', e);
+    S.minersLoading = false;
+    renderMiners();
   }
 }
 

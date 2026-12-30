@@ -1693,6 +1693,20 @@ textarea.form-input {
     }
 }
 
+/* Skeleton cards for miners */
+.skeleton-card {
+    pointer-events: none;
+}
+
+.skeleton-text {
+    display: block;
+}
+
+.skeleton-bar {
+    display: block;
+    border-radius: var(--radius-pill);
+}
+
 /* ============ Responsive ============ */
 @media (max-width: 1023px) {
   /* Tablet: row 1 = brand + side, row 2 = ticker */
