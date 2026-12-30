@@ -148,7 +148,7 @@ function showConfirmModal(title, message) {
     modal.addEventListener('close', () => cleanup(false));
 
     modal.showModal();
-    cancel.focus();
+    requestAnimationFrame(() => cancel.focus());
   });
 }
 
