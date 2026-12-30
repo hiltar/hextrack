@@ -574,9 +574,7 @@ class SettingsCard extends HTMLElement {
       <style>${BASE_STYLES + `
         :host {
           display: block;
-          margin-bottom: 1.25rem;
         }
-        :host(:last-child) { margin-bottom: 0; }
         .card {
           background: var(--surface);
           border: 1px solid var(--border);
@@ -887,7 +885,6 @@ class LiveChartPanel extends HTMLElement {
           border: 1px solid var(--border);
           border-radius: var(--radius);
           padding: 1.25rem;
-          margin-bottom: 1.25rem;
           box-shadow: 0 6px 16px rgba(0,0,0,0.4);
         }
         .title {
@@ -933,7 +930,6 @@ class PortfolioPanel extends HTMLElement {
           border: 1px solid var(--border);
           border-radius: var(--radius);
           padding: 1.25rem;
-          margin-bottom: 1.25rem;
           box-shadow: 0 6px 16px rgba(0,0,0,0.4);
         }
         .title {
