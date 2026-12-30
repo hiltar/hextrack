@@ -77,8 +77,6 @@ const S = {
   txMarkersFor: '',
   txMarkersLoading: false,
   txMarkersRetryAt: 0,
-  portfolioFullRange: null,
-  portfolioView: null,
   hexETag: LS.get('hexjson-etag') || '',
   minerSort: LS.get('miner-sort') || 'endDate',
   minerFilter: LS.get('miner-filter') || 'active',
@@ -1125,51 +1123,45 @@ async function refreshHistory() {
   }
 }
 
-function baseChartOptions() {
+function hexToRgba(hex, alpha) {
+  const h = hex.replace('#', '');
+  const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+  const n = parseInt(full, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+function baseLcChartOptions() {
   return {
-    animation: { duration: 300 },
-    responsive: true,
-    maintainAspectRatio: false,
-    interaction: { intersect: false, mode: 'index' },
-    scales: {
-      x: {
-        ticks: { color: '#929fb3', maxTicksLimit: 12, font: { size: 11, family: 'Inter, system-ui, sans-serif' } },
-        grid: { color: 'rgba(148, 163, 184, 0.10)' }
-      },
-      y: {
-        ticks: { color: '#929fb3', font: { size: 11, family: 'Inter, system-ui, sans-serif' } },
-        grid: { color: 'rgba(148, 163, 184, 0.10)' }
-      }
+    autoSize: true,
+    layout: {
+      background: { type: 'solid', color: 'rgba(0, 0, 0, 0)' },
+      textColor: '#e7edf7',
+      fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
+      fontSize: 12
     },
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        backgroundColor: 'rgba(13, 18, 28, 0.98)',
-        titleColor: '#f8fafc',
-        bodyColor: '#b6c0d0',
-        borderColor: '#202c3f',
-        borderWidth: 1,
-        padding: 12,
-        cornerRadius: 12,
-        displayColors: true,
-        boxPadding: 4,
-        titleFont: { size: 13, weight: '600', family: 'Inter, system-ui, sans-serif' },
-        bodyFont: { size: 12, family: 'Inter, system-ui, sans-serif' }
-      }
+    grid: {
+      vertLines: { color: 'rgba(148, 163, 184, 0.10)' },
+      horzLines: { color: 'rgba(148, 163, 184, 0.10)' }
+    },
+    timeScale: {
+      timeVisible: true,
+      secondsVisible: false,
+      borderColor: '#202c3f'
+    },
+    rightPriceScale: { borderColor: '#202c3f' },
+    crosshair: {
+      mode: LightweightCharts.CrosshairMode.Normal,
+      vertLine: { color: '#22d3ee', width: 1, style: 2 },
+      horzLine: { color: '#22d3ee', width: 1, style: 2 }
     }
   };
 }
 
-function createGradient(ctx, color, height) {
-  const gradient = ctx.createLinearGradient(0, 0, 0, height);
-  gradient.addColorStop(0, color + '40');
-  gradient.addColorStop(1, color + '05');
-  return gradient;
-}
-
 function renderHistoryCharts() {
-  if (!window.Chart || !S.hexjson.length) return;
-  const sorted = [...S.hexjson].sort((a, b) => a.currentDay - b.currentDay);
+  if (typeof LightweightCharts === 'undefined' || !S.hexjson.length) return;
+  const sorted = [...S.hexjson]
+    .sort((a, b) => a.currentDay - b.currentDay)
+    .filter((e, i, arr) => i === 0 || e.currentDay !== arr[i - 1].currentDay);
   const last = sorted[sorted.length - 1] || {};
 
   setText('price-value', last.pricePulseX ? usd(last.pricePulseX, 5) : '$0.00000');
@@ -1178,73 +1170,41 @@ function renderHistoryCharts() {
   setText('daily-payout-value', `${fmt(last.dailyPayoutHEX || 0, 0)} HEX`);
 
   const defs = [
-    ['priceChart', 'HEX Price', 'pricePulseX', '#22d3ee'],
-    ['tshareRateChart', 'T-Share Rate', 'tshareRateHEX', '#34d399'],
-    ['payoutPerTshareChart', 'Payout Per T-Share', 'payoutPerTshareHEX', '#a78bfa'],
-    ['dailyPayoutChart', 'Daily Payout', 'dailyPayoutHEX', '#fb7185']
+    ['priceChart', 'pricePulseX', '#22d3ee'],
+    ['tshareRateChart', 'tshareRateHEX', '#34d399'],
+    ['payoutPerTshareChart', 'payoutPerTshareHEX', '#a78bfa'],
+    ['dailyPayoutChart', 'dailyPayoutHEX', '#fb7185']
   ];
-  const labels = sorted.map(e => e.currentDay);
 
-  defs.forEach(([id, label, field, color]) => {
-    const canvas = $(id);
-    if (!canvas) return;
-    const values = sorted.map(e => Number(e[field]) || 0);
-    const ctx = canvas.getContext('2d');
-    const gradient = createGradient(ctx, color, canvas.clientHeight || 300);
-    if (S.charts[id]) {
-      S.charts[id].data.labels = labels;
-      S.charts[id].data.datasets[0].data = values;
-      S.charts[id].data.datasets[0].backgroundColor = gradient;
-      S.charts[id].options.plugins.tooltip.callbacks = {
-        title: (items) => {
-          if (!items.length) return '';
-          return `Day ${items[0].label}`;
-        },
-        label: (ctx) => {
-          const v = ctx.parsed.y;
-          if (field === 'pricePulseX') return usd(v, 5);
-          if (field === 'payoutPerTshareHEX') return `${fmt(v, 4)} HEX`;
-          return `${fmt(v, 0)} HEX`;
-        }
-      };
-      S.charts[id].update();
-    } else {
-      S.charts[id] = new Chart(ctx, {
-        type: 'line',
-        data: {
-          labels,
-          datasets: [{
-            label, data: values,
-            borderColor: color,
-            backgroundColor: gradient,
-            fill: true,
-            pointRadius: 0,
-            pointHoverRadius: 6,
-            pointHoverBackgroundColor: color,
-            pointHoverBorderColor: '#fff',
-            pointHoverBorderWidth: 2,
-            tension: 0.3,
-            spanGaps: true,
-            borderWidth: 2
-          }]
-        },
-        options: (() => {
-          const opts = baseChartOptions();
-          opts.plugins.tooltip.callbacks = {
-            title: (items) => {
-              if (!items.length) return '';
-              return `Day ${items[0].label}`;
-            },
-            label: (ctx) => {
-              const v = ctx.parsed.y;
-              if (field === 'pricePulseX') return usd(v, 5);
-              if (field === 'payoutPerTshareHEX') return `${fmt(v, 4)} HEX`;
-              return `${fmt(v, 0)} HEX`;
-            }
-          };
-          return opts;
-        })()
+  const valueLabel = field => {
+    if (field === 'pricePulseX') return v => usd(v, 5);
+    if (field === 'payoutPerTshareHEX') return v => `${fmt(v, 4)} HEX`;
+    return v => `${fmt(v, 0)} HEX`;
+  };
+
+  defs.forEach(([id, field, color]) => {
+    const el = $(id);
+    if (!el) return;
+    let entry = S.charts[id];
+    if (!entry) {
+      const chart = LightweightCharts.createChart(el, baseLcChartOptions());
+      const series = chart.addSeries(LightweightCharts.AreaSeries, {
+        lineColor: color,
+        topColor: hexToRgba(color, 0.25),
+        bottomColor: hexToRgba(color, 0.02),
+        lineWidth: 2,
+        priceFormat: { type: 'custom', minMove: 0.00000001, formatter: valueLabel(field) },
+        crosshairMarkerVisible: true,
+        crosshairMarkerRadius: 4
       });
+      entry = S.charts[id] = { chart, series, fitKey: '' };
+    }
+    const data = sorted.map(e => ({ time: hexDayTimestamp(e.currentDay), value: Number(e[field]) || 0 }));
+    entry.series.setData(data);
+    const fitKey = `${data.length}:${data[0]?.time}:${data[data.length - 1]?.time}`;
+    if (entry.fitKey !== fitKey) {
+      entry.fitKey = fitKey;
+      entry.chart.timeScale().fitContent();
     }
   });
 }
@@ -1266,6 +1226,8 @@ const TX_MARKER_STYLE = {
 
 const hexDayFromUnix = ts => Math.max(0, Math.floor((ts - HEX_DAY_ZERO_UNIX) / HEX_SECS_PER_DAY));
 const hexDayDate = day => new Date((HEX_DAY_ZERO_UNIX + day * HEX_SECS_PER_DAY) * 1000);
+const hexDayTimestamp = day => HEX_DAY_ZERO_UNIX + day * HEX_SECS_PER_DAY;
+const dayFromHexTimestamp = ts => Math.max(0, Math.round((ts - HEX_DAY_ZERO_UNIX) / HEX_SECS_PER_DAY));
 
 function configuredWalletAddresses() {
   return String(S.cfg?.walletAddresses || '')
@@ -1337,184 +1299,160 @@ async function loadTxMarkers() {
 
 const PORTFOLIO_MIN_VISIBLE_DAYS = 1;
 
-function clampPortfolioView(view, full) {
-  const fullSpan = full.max - full.min;
-  const span = Math.min(fullSpan, Math.max(PORTFOLIO_MIN_VISIBLE_DAYS, view.max - view.min));
-  const min = Math.min(Math.max(view.min, full.min), full.max - span);
-  return { min, max: min + span };
+// Lightweight Charts state for the historical portfolio value chart
+let portfolioChart = null;
+let portfolioSeries = null;
+let portfolioMarkers = null;
+let portfolioRows = [];
+let portfolioFullRange = null;
+
+function initPortfolioChart() {
+  const el = $('portfolio-chart-container');
+  if (!el || typeof LightweightCharts === 'undefined' || portfolioChart) return;
+  portfolioChart = LightweightCharts.createChart(el, baseLcChartOptions());
+  portfolioSeries = portfolioChart.addSeries(LightweightCharts.AreaSeries, {
+    lineColor: '#22d3ee',
+    topColor: 'rgba(34, 211, 238, 0.28)',
+    bottomColor: 'rgba(34, 211, 238, 0.02)',
+    lineWidth: 2,
+    priceFormat: { type: 'custom', minMove: 0.01, formatter: v => usd(v, 0) },
+    crosshairMarkerVisible: true,
+    crosshairMarkerRadius: 4
+  });
+  portfolioMarkers = LightweightCharts.createSeriesMarkers(portfolioSeries, []);
+  portfolioChart.subscribeCrosshairMove(param => renderPortfolioLegend(param));
+  portfolioChart.timeScale().subscribeVisibleTimeRangeChange(() => updatePortfolioZoomControls());
 }
 
-function updatePortfolioZoomControls(view, full) {
-  const isFull = view.min === full.min && view.max === full.max;
-  const status = $('portfolio-zoom-status');
-  if (status) status.textContent = isFull ? 'Full history' : `Days ${Math.round(view.min)}–${Math.round(view.max)}`;
+function portfolioDayRows() {
+  const seen = new Set();
+  return [...S.hexjson]
+    .sort((a, b) => a.currentDay - b.currentDay)
+    .filter(e => {
+      if (e.currentDay < S.historicalStartDay || seen.has(e.currentDay)) return false;
+      seen.add(e.currentDay);
+      return true;
+    })
+    .map(e => ({
+      day: e.currentDay,
+      time: hexDayTimestamp(e.currentDay),
+      value: S.totalTShares * ((Number(e.tshareRateHEX) || 0) * (Number(e.pricePulseX) || 0))
+        + S.liquidHEX * (Number(e.pricePulseX) || 0)
+    }));
+}
 
+function buildPortfolioMarkers() {
+  if (!portfolioRows.length) return [];
+  const firstDay = portfolioRows[0].day;
+  const lastDay = portfolioRows[portfolioRows.length - 1].day;
+  const markers = [];
+  for (const m of S.txMarkers) {
+    if (m.day < firstDay || m.day > lastDay) continue;
+    const inflow = m.kind === 'received' || m.kind === 'buy';
+    const style = TX_MARKER_STYLE[m.kind];
+    markers.push({
+      time: hexDayTimestamp(m.day),
+      position: inflow ? 'belowBar' : 'aboveBar',
+      color: style.color,
+      shape: inflow ? 'arrowUp' : 'arrowDown'
+    });
+  }
+  return markers;
+}
+
+function portfolioLegendHtml(day, value) {
+  const date = hexDayDate(day).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  let html = `<span class="lcl-time">${date}</span>`
+    + `<span class="lcl-item"><b>Value</b>${usd(value, 0)}</span>`;
+  for (const m of S.txMarkers) {
+    if (m.day !== day) continue;
+    const style = TX_MARKER_STYLE[m.kind];
+    if (!style) continue;
+    const inflow = m.kind === 'received' || m.kind === 'buy';
+    const usdPart = m.hexValueUsd > 0 ? ` (${usd(m.hexValueUsd, 2)})` : '';
+    html += `<span class="lcl-item" style="color:${style.color}"><b>${style.label}</b>`
+      + `${inflow ? '+' : '−'}${fmt(m.hexAmount, 2)} HEX${usdPart}</span>`;
+  }
+  return html;
+}
+
+function renderPortfolioLegend(param) {
+  const legend = $('portfolio-chart-legend');
+  if (!legend) return;
+  const point = param && param.time && param.seriesData
+    ? param.seriesData.get(portfolioSeries)
+    : null;
+  if (point) {
+    legend.innerHTML = portfolioLegendHtml(dayFromHexTimestamp(param.time), point.value);
+    return;
+  }
+  const last = portfolioRows[portfolioRows.length - 1];
+  legend.innerHTML = last
+    ? portfolioLegendHtml(last.day, last.value)
+    : '<span class="lcl-time">No data</span>';
+}
+
+function clampPortfolioRange(range) {
+  const full = portfolioFullRange;
+  if (!full) return range;
+  const minSpan = PORTFOLIO_MIN_VISIBLE_DAYS * HEX_SECS_PER_DAY;
+  const fullSpan = full.to - full.from;
+  const span = Math.min(fullSpan, Math.max(minSpan, range.to - range.from));
+  const from = Math.min(Math.max(range.from, full.from), full.to - span);
+  return { from, to: from + span };
+}
+
+function updatePortfolioZoomControls() {
+  const status = $('portfolio-zoom-status');
+  const range = portfolioChart ? portfolioChart.timeScale().getVisibleRange() : null;
+  if (!status || !range || !portfolioFullRange) return;
+  const full = portfolioFullRange;
+  const minSpan = PORTFOLIO_MIN_VISIBLE_DAYS * HEX_SECS_PER_DAY;
+  const isFull = range.from <= full.from + minSpan && range.to >= full.to - minSpan;
+  if (isFull) {
+    status.textContent = 'Full history';
+  } else {
+    const fmtDay = t => new Date(t * 1000).toLocaleDateString(undefined,
+      { month: 'short', day: 'numeric', year: 'numeric' });
+    status.textContent = `${fmtDay(range.from)} – ${fmtDay(range.to)}`;
+  }
   const zoomIn = $('portfolio-zoom-in');
   const zoomOut = $('portfolio-zoom-out');
   const reset = $('portfolio-zoom-reset');
-  if (zoomIn) zoomIn.disabled = full.max - full.min <= PORTFOLIO_MIN_VISIBLE_DAYS
-    || view.max - view.min <= PORTFOLIO_MIN_VISIBLE_DAYS;
+  if (zoomIn) zoomIn.disabled = full.to - full.from <= minSpan || (range.to - range.from) <= minSpan * 1.5;
   if (zoomOut) zoomOut.disabled = isFull;
   if (reset) reset.disabled = isFull;
 }
 
-function applyPortfolioView(view) {
-  const chart = S.charts.historicalValueChart;
-  const full = S.portfolioFullRange;
-  if (!chart || !full) return;
-  const clamped = clampPortfolioView(view, full);
-  S.portfolioView = clamped;
-  chart.options.scales.x.min = clamped.min;
-  chart.options.scales.x.max = clamped.max;
-  chart.update('none');
-  updatePortfolioZoomControls(clamped, full);
+function applyPortfolioRange(range) {
+  if (!portfolioChart || !portfolioFullRange) return;
+  portfolioChart.timeScale().setVisibleRange(clampPortfolioRange(range));
+  updatePortfolioZoomControls();
 }
 
 function resetPortfolioZoom() {
-  if (S.portfolioFullRange) applyPortfolioView(S.portfolioFullRange);
+  if (portfolioFullRange) applyPortfolioRange({ ...portfolioFullRange });
 }
 
-function zoomPortfolioChart(factor, anchorDay) {
-  const full = S.portfolioFullRange;
-  const current = S.portfolioView;
-  if (!full || !current || !Number.isFinite(factor) || factor <= 0) return;
-  const fullSpan = full.max - full.min;
-  if (fullSpan <= PORTFOLIO_MIN_VISIBLE_DAYS) return;
-
-  const currentSpan = current.max - current.min;
-  const targetSpan = Math.min(fullSpan, Math.max(PORTFOLIO_MIN_VISIBLE_DAYS, currentSpan * factor));
-  const anchor = Number.isFinite(anchorDay)
-    ? Math.min(Math.max(anchorDay, current.min), current.max)
-    : (current.min + current.max) / 2;
-  const anchorRatio = (anchor - current.min) / currentSpan;
-  let min = anchor - targetSpan * anchorRatio;
-  let max = min + targetSpan;
-  if (min < full.min) { min = full.min; max = min + targetSpan; }
-  if (max > full.max) { max = full.max; min = max - targetSpan; }
-  applyPortfolioView({ min, max });
-}
-
-function initPortfolioChartControls() {
-  const canvas = $('historicalValueChart');
-  if (!canvas || canvas.dataset.portfolioZoomBound) return;
-  canvas.dataset.portfolioZoomBound = 'true';
-  let drag = null;
-
-  canvas.addEventListener('wheel', event => {
-    const chart = S.charts.historicalValueChart;
-    const full = S.portfolioFullRange;
-    const current = S.portfolioView;
-    if (!chart || !full || !current || !event.deltaY) return;
-    const zoomingIn = event.deltaY < 0;
-    const isFull = current.min === full.min && current.max === full.max;
-    const isMinZoom = current.max - current.min <= PORTFOLIO_MIN_VISIBLE_DAYS;
-    if ((zoomingIn && isMinZoom) || (!zoomingIn && isFull)) return;
-    event.preventDefault();
-    const rect = canvas.getBoundingClientRect();
-    const anchor = chart.scales.x.getValueForPixel(event.clientX - rect.left);
-    zoomPortfolioChart(zoomingIn ? 0.5 : 2, anchor);
-  }, { passive: false });
-
-  canvas.addEventListener('pointerdown', event => {
-    const chart = S.charts.historicalValueChart;
-    if (event.button !== 0 || !chart || !S.portfolioView || !S.portfolioFullRange) return;
-    const width = chart.chartArea?.width || canvas.clientWidth;
-    if (!width) return;
-    drag = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      width,
-      view: { ...S.portfolioView }
-    };
-    canvas.classList.add('is-panning');
-    try { canvas.setPointerCapture(event.pointerId); } catch {}
-  });
-
-  canvas.addEventListener('pointermove', event => {
-    if (!drag || event.pointerId !== drag.pointerId || !S.portfolioFullRange) return;
-    if (event.cancelable) event.preventDefault();
-    const full = S.portfolioFullRange;
-    const span = drag.view.max - drag.view.min;
-    const delta = -(event.clientX - drag.startX) * span / drag.width;
-    let min = drag.view.min + delta;
-    let max = drag.view.max + delta;
-    if (min < full.min) { min = full.min; max = min + span; }
-    if (max > full.max) { max = full.max; min = max - span; }
-    applyPortfolioView({ min, max });
-  });
-
-  const stopDrag = event => {
-    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
-    const pointerId = drag.pointerId;
-    drag = null;
-    canvas.classList.remove('is-panning');
-    if (canvas.hasPointerCapture?.(pointerId)) canvas.releasePointerCapture(pointerId);
-  };
-  canvas.addEventListener('pointerup', stopDrag);
-  canvas.addEventListener('pointercancel', stopDrag);
-  canvas.addEventListener('lostpointercapture', stopDrag);
-}
-
-function buildPortfolioDatasets(rows) {
-  const valueByDay = new Map(rows.map(r => [r.day, r.value]));
-  const days = rows.map(r => r.day);
-  const valueAtDay = day => {
-    if (valueByDay.has(day)) return valueByDay.get(day);
-    let lo = 0, hi = days.length - 1, ans = -1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (days[mid] <= day) { ans = mid; lo = mid + 1; } else { hi = mid - 1; }
-    }
-    return ans >= 0 ? rows[ans].value : undefined;
-  };
-  const firstDay = days[0];
-  const lastDay = days[days.length - 1];
-  const visible = S.txMarkers.filter(m => m.day >= firstDay && m.day <= lastDay);
-  const datasets = [{
-    label: 'Portfolio Value',
-    data: rows.map(r => ({ x: r.day, y: r.value })),
-    borderColor: '#22d3ee',
-    backgroundColor: 'rgba(34,211,238,0.15)',
-    borderWidth: 3,
-    tension: 0.25,
-    fill: true,
-    pointRadius: 0,
-    pointHoverRadius: 5,
-    pointStyle: 'line',
-    spanGaps: true
-  }];
-  for (const kind of TX_MARKER_KINDS) {
-    const style = TX_MARKER_STYLE[kind];
-    const points = visible
-      .filter(m => m.kind === kind)
-      .map(m => ({ x: m.day, y: valueAtDay(m.day), marker: m }));
-    if (!points.length) continue;
-    datasets.push({
-      type: 'scatter',
-      label: style.label,
-      data: points,
-      backgroundColor: style.color,
-      borderColor: '#ffffff',
-      borderWidth: 2,
-      pointRadius: 7,
-      pointHoverRadius: 9,
-      pointStyle: style.pointStyle
-    });
-  }
-  return datasets;
+function zoomPortfolioChart(factor) {
+  if (!portfolioChart || !portfolioFullRange) return;
+  const range = portfolioChart.timeScale().getVisibleRange();
+  if (!range) return;
+  const minSpan = PORTFOLIO_MIN_VISIBLE_DAYS * HEX_SECS_PER_DAY;
+  const fullSpan = portfolioFullRange.to - portfolioFullRange.from;
+  if (fullSpan <= minSpan) return;
+  const targetSpan = Math.min(fullSpan, Math.max(minSpan, (range.to - range.from) * factor));
+  const anchor = (range.from + range.to) / 2;
+  applyPortfolioRange({ from: anchor - targetSpan / 2, to: anchor + targetSpan / 2 });
 }
 
 function renderPortfolioChart() {
-  if (!window.Chart || !S.hexjson.length) return;
-  const rows = [...S.hexjson]
-    .sort((a, b) => a.currentDay - b.currentDay)
-    .filter(e => e.currentDay >= S.historicalStartDay)
-    .map(e => ({
-      day: e.currentDay,
-      value: S.totalTShares * ((Number(e.tshareRateHEX) || 0) * (Number(e.pricePulseX) || 0))
-        + S.liquidHEX * (Number(e.pricePulseX) || 0)
-    }));
+  if (typeof LightweightCharts === 'undefined' || !S.hexjson.length) return;
+  initPortfolioChart();
+  if (!portfolioChart) return;
+  const rows = portfolioDayRows();
   if (!rows.length) return;
+  portfolioRows = rows;
 
   const start = rows[0].value;
   const curr = rows[rows.length - 1].value;
@@ -1532,81 +1470,17 @@ function renderPortfolioChart() {
   const p = $('hist-growth-pct');
   if (p) { p.textContent = `${growth >= 0 ? '+' : ''}${fmt(pct, 2)}%`; p.style.color = col; }
 
-  const canvas = $('historicalValueChart');
-  if (!canvas) return;
-  const datasets = buildPortfolioDatasets(rows);
-  const fullRange = {
-    min: rows[0].day,
-    max: Math.max(rows[rows.length - 1].day, rows[0].day + 1)
-  };
-  const previousFullRange = S.portfolioFullRange;
-  const previousView = S.portfolioView;
-  const wasFullRange = previousView && previousFullRange
-    && previousView.min === previousFullRange.min
-    && previousView.max === previousFullRange.max;
-  const view = previousView && !wasFullRange
-    ? clampPortfolioView(previousView, fullRange)
-    : fullRange;
-  S.portfolioFullRange = fullRange;
-  S.portfolioView = view;
-
-  if (S.charts.historicalValueChart) {
-    const c = S.charts.historicalValueChart;
-    c.options.scales.x.min = view.min;
-    c.options.scales.x.max = view.max;
-    c.data.datasets = datasets;
-    c.update('none');
-  } else {
-    const o = baseChartOptions();
-    o.scales.x.type = 'linear';
-    o.scales.x.min = view.min;
-    o.scales.x.max = view.max;
-    o.scales.x.ticks.precision = 0;
-    o.scales.x.ticks.callback = v => String(Math.round(v));
-    o.scales.x.title = { display: true, text: 'Day', color: '#929fb3' };
-    o.scales.y.title = { display: true, text: 'Portfolio Value', color: '#929fb3' };
-    o.scales.y.ticks.callback = v => usd(v, 0);
-    o.interaction = { mode: 'nearest', intersect: false };
-    o.plugins.legend = {
-      display: false
-    };
-    o.plugins.tooltip.filter = item => item.dataset.type !== 'scatter';
-    o.plugins.tooltip.callbacks = {
-      title: items => {
-        const item = items[0];
-        if (!item) return '';
-        const day = Math.round(item.parsed.x);
-        const date = hexDayDate(day).toLocaleDateString(undefined, { dateStyle: 'medium' });
-        return `Day ${day} · ${date}`;
-      },
-      label: ctx => {
-        const day = Math.round(ctx.parsed.x);
-        const lines = [usd(ctx.parsed.y, 0)];
-        for (const m of S.txMarkers) {
-          if (m.day !== day) continue;
-          const style = TX_MARKER_STYLE[m.kind];
-          const inflow = m.kind === 'received' || m.kind === 'buy';
-          const usdPart = m.hexValueUsd > 0 ? ` (${usd(m.hexValueUsd, 2)})` : '';
-          lines.push(`${style.label}: ${inflow ? '+' : '−'}${fmt(m.hexAmount, 2)} HEX${usdPart}`);
-        }
-        return lines;
-      }
-    };
-    S.charts.historicalValueChart = new Chart(canvas.getContext('2d'), {
-      type: 'line',
-      data: { datasets },
-      options: o
-    });
-  }
-  updatePortfolioZoomControls(view, fullRange);
+  const previousRange = portfolioChart.timeScale().getVisibleRange();
+  portfolioFullRange = { from: rows[0].time, to: rows[rows.length - 1].time };
+  portfolioSeries.setData(rows.map(r => ({ time: r.time, value: r.value })));
+  portfolioMarkers.setMarkers(buildPortfolioMarkers());
+  applyPortfolioRange(previousRange || { ...portfolioFullRange });
+  renderPortfolioLegend(null);
 }
 
 function renderVisibleCharts() {
   if (chartsVisible()) renderHistoryCharts();
   if (profileVisible()) renderPortfolioChart();
-  requestAnimationFrame(() => {
-    Object.values(S.charts).forEach(c => { if (c && typeof c.resize === 'function') c.resize(); });
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -2078,9 +1952,6 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (btn.dataset.tab === 'settings') {
       loadStatus();
     }
-    requestAnimationFrame(() => {
-      Object.values(S.charts).forEach(c => { if (c && typeof c.resize === 'function') c.resize(); });
-    });
   }
 
   tabButtons.forEach((btn, index) => {
@@ -2111,7 +1982,6 @@ document.addEventListener('DOMContentLoaded', () => {
   bind('portfolio-zoom-in', () => zoomPortfolioChart(0.5));
   bind('portfolio-zoom-out', () => zoomPortfolioChart(2));
   bind('portfolio-zoom-reset', resetPortfolioZoom);
-  initPortfolioChartControls();
 
   document.querySelectorAll('.modal-close-btn, .btn-close').forEach(btn => {
     btn.addEventListener('click', () => btn.closest('dialog')?.close());
