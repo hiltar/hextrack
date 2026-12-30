@@ -1606,6 +1606,7 @@ textarea.form-input {
 /* ============ Transaction History ============ */
 .card-actions { display: inline-flex; gap: 0.5rem; flex-wrap: wrap; }
 .mb-1 { margin-bottom: 1rem; }
+.divider { border: none; border-top: 1px solid var(--border); margin: 1.25rem 0; }
 .mono { font-family: var(--mono-font); }
 .modal-wide { width: min(760px, calc(100vw - 2rem)); }
 
