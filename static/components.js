@@ -67,42 +67,44 @@ class StatCard extends HTMLElement {
       <style>${BASE_STYLES + `
         .card {
           background: var(--surface-hover);
-          padding: 1.25rem 1rem;
+          padding: 1rem 1.1rem;
           border-radius: var(--radius);
           border: 1px solid var(--border);
+          border-top: 3px solid var(--primary);
           display: flex;
           flex-direction: column;
-          align-items: center;
-          text-align: center;
-          gap: 0.4rem;
+          gap: 0.3rem;
           min-width: 0;
+          min-height: 96px;
           transition: border-color 0.2s, box-shadow 0.2s;
         }
         .card:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(0,0,0,0.28); }
         .label {
-          font-size: 0.75rem;
+          font-size: 0.7rem;
           color: var(--text-muted);
           text-transform: uppercase;
-          letter-spacing: 0.7px;
-          font-weight: 700;
+          letter-spacing: 0.5px;
+          font-weight: 600;
           overflow-wrap: anywhere;
         }
         .value {
-          font-size: 1.5rem;
+          font-size: 1.35rem;
           font-weight: 700;
           line-height: 1.2;
           font-variant-numeric: tabular-nums;
           overflow-wrap: anywhere;
+          color: var(--text-strong);
         }
         .subvalue {
-          font-size: 1rem;
+          font-size: 0.85rem;
           color: var(--text-muted);
+          min-height: 1.2em;
         }
       `}</style>
       <div class="card" part="card">
         <span class="label">${label}</span>
         <span class="value">${value}</span>
-        ${subvalue ? `<span class="subvalue">${subvalue}</span>` : ''}
+        <span class="subvalue">${subvalue || '&nbsp;'}</span>
       </div>
     `;
   }
