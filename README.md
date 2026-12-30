@@ -171,5 +171,5 @@ Distributed under the **MIT License** — see [LICENSE](LICENSE) for details.
 ---
 
 <div align="center">
-<sub>⬢ HEXTRACK — built with Rust, Chart.js and TradingView Lightweight Charts · data from PulseChain, DexScreener and GeckoTerminal</sub>
+<sub>⬢ HEXTRACK — built with Rust and TradingView Lightweight Charts · data from PulseChain, DexScreener and GeckoTerminal</sub>
 </div>

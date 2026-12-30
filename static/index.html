@@ -47,7 +47,6 @@
   </style>
 
   <script src="loader.js" defer></script>
-  <script src="/chart.umd.min.js" defer></script>
   <script src="/lightweight-charts.standalone.production.js" defer></script>
   <script src="/air-datepicker.js" defer></script>
   <script src="/components.js" defer></script>
@@ -312,8 +311,11 @@
           </div>
         </div>
         <div class="chart-container">
-          <canvas id="historicalValueChart" role="img"
-                  aria-label="Historical portfolio value chart"></canvas>
+          <div class="chart-mount" id="portfolio-chart-container" role="img"
+               aria-label="Historical portfolio value chart"></div>
+          <div class="live-chart-legend" id="portfolio-chart-legend">
+            <span class="lcl-time">Loading…</span>
+          </div>
         </div>
       </portfolio-panel>
 
@@ -384,25 +386,25 @@
         <chart-card heading="HEX price" description="Historical price in PulseChain markets.">
           <span class="chart-metric" id="price-value">$0.0000</span>
           <div class="chart-container">
-            <canvas id="priceChart" role="img" aria-label="HEX price history chart"></canvas>
+            <div class="chart-mount" id="priceChart" role="img" aria-label="HEX price history chart"></div>
           </div>
         </chart-card>
         <chart-card heading="T-Share rate" description="The HEX required to mint one T-Share over time.">
           <span class="chart-metric" id="tshare-rate-value">0.00 HEX</span>
           <div class="chart-container">
-            <canvas id="tshareRateChart" role="img" aria-label="T-share rate history chart"></canvas>
+            <div class="chart-mount" id="tshareRateChart" role="img" aria-label="T-share rate history chart"></div>
           </div>
         </chart-card>
         <chart-card heading="Payout per T-Share" description="Daily HEX payout earned by each T-Share.">
           <span class="chart-metric" id="payout-per-tshare-value">0.000 HEX</span>
           <div class="chart-container">
-            <canvas id="payoutPerTshareChart" role="img" aria-label="Payout per T-share history chart"></canvas>
+            <div class="chart-mount" id="payoutPerTshareChart" role="img" aria-label="Payout per T-share history chart"></div>
           </div>
         </chart-card>
         <chart-card heading="Daily payout" description="HEX distributed to T-Share holders each day.">
           <span class="chart-metric" id="daily-payout-value">0.00 HEX</span>
           <div class="chart-container">
-            <canvas id="dailyPayoutChart" role="img" aria-label="Daily payout history chart"></canvas>
+            <div class="chart-mount" id="dailyPayoutChart" role="img" aria-label="Daily payout history chart"></div>
           </div>
         </chart-card>
       </div>

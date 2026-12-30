@@ -837,17 +837,16 @@ chart-card {
     border-radius: 14px;
 }
 
-.chart-container canvas {
-    width: 100% !important;
-    height: 100% !important;
+.chart-mount {
+    position: absolute;
+    inset: 0;
 }
 
-#historicalValueChart {
+#portfolio-chart-container {
     cursor: grab;
-    touch-action: pan-y;
 }
 
-#historicalValueChart.is-panning {
+#portfolio-chart-container:active {
     cursor: grabbing;
 }
 
