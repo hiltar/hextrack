@@ -157,7 +157,9 @@ const COMPONENT_STYLES = `
   .miner-card .progress-bar { height: 8px; background: rgba(8, 11, 18, 0.6); border: 0; }
   .miner-card .progress-fill { background: linear-gradient(90deg, #0891b2, var(--primary)); }
   .miner-card .progress-fill.matured { background: linear-gradient(90deg, #059669, var(--success)); }
-  .miner-card .footer { justify-content: space-between; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border); }
+  .miner-card .footer { align-items: center; justify-content: flex-start; gap: 0.5rem; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border); }
+  .miner-card .footer .btn { margin-left: auto; }
+  .miner-card .source-tag { background: rgba(148, 163, 184, 0.05); border-style: solid; }
   .status-badge { letter-spacing: 0.06em; }
   .status-badge.active { color: var(--primary); background: rgba(34, 211, 238, 0.1); border-color: rgba(34, 211, 238, 0.25); }
   .status-badge.matured { color: var(--success-text); background: rgba(52, 211, 153, 0.1); border-color: rgba(52, 211, 153, 0.25); }
@@ -173,8 +175,8 @@ const COMPONENT_STYLES = `
   .btn-danger:hover { background: #be123c; }
   .skeleton-card .card::before { display: none; }
   .skeleton { background: linear-gradient(90deg, var(--surface-hover) 25%, var(--surface-strong) 50%, var(--surface-hover) 75%); background-size: 200% 100%; }
-  .container { margin-bottom: 1rem; }
-  .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.85rem; }
+  .container { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0; }
   .tab {
     min-height: 36px;
     padding: 0.4rem 0.75rem;
@@ -187,7 +189,7 @@ const COMPONENT_STYLES = `
   }
   .tab:hover { color: var(--text-strong); border-color: var(--border-strong); }
   .tab.active { color: var(--primary-contrast); background: var(--primary); border-color: var(--primary); }
-  .sort-row { justify-content: space-between; }
+  .sort-row { justify-content: flex-start; margin-left: auto; }
   .sort-label { color: var(--text-muted); font-size: 0.75rem; }
   .sort-select {
     min-height: 36px;
@@ -210,6 +212,10 @@ const COMPONENT_STYLES = `
   .body { color: var(--text); }
   .footer { background: rgba(8, 11, 18, 0.28); border-top: 1px solid var(--border); }
   ::slotted(*) { box-sizing: border-box; }
+  @media (max-width: 640px) {
+    .container { align-items: flex-start; flex-direction: column; }
+    .sort-row { margin-left: 0; }
+  }
 `;
 
 // ---------------------------------------------------------------------------
@@ -641,7 +647,7 @@ class MinerCard extends HTMLElement {
           <div class="progress-info">
             <span class="days-left">${matured
               ? `<strong>Matured</strong><span class="maturity-date"> on ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>`
-              : `<strong>${p.left}</strong> days remaining<span class="maturity-date"> · ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>`
+              : `<strong>${p.left}</strong> days remaining`
             }</span>
             <span class="percentage">${p.pct.toFixed(1)}%</span>
           </div>
@@ -761,6 +767,7 @@ class SettingsCard extends HTMLElement {
           display: block;
         }
         .card {
+          height: 100%;
           background: var(--surface);
           border: 1px solid var(--border);
           border-radius: var(--radius);

@@ -183,13 +183,8 @@
       <div class="header-bar">
 
         <div class="brand">
-          <span class="logo-shell">
-            <img class="logo" src="/icon.webp" alt="HEXTRACK logo" width="32" height="32">
-          </span>
-          <span class="brand-copy">
-            <span class="app-title">HEXTRACK</span>
-            <span class="brand-subtitle">PulseChain portfolio</span>
-          </span>
+          <img class="logo" src="/icon.webp" alt="HEXTRACK logo" width="32" height="32">
+          <span class="app-title">HEXTRACK</span>
         </div>
 
         <div class="ticker-head">
@@ -283,12 +278,6 @@
     <!-- ========== PROFILE ========== -->
     <section class="tab-content active" id="profile" role="tabpanel" aria-labelledby="tab-profile">
 
-      <div class="section-intro">
-        <span class="eyebrow">Portfolio overview</span>
-        <h1>Your HEX, in focus.</h1>
-        <p>Follow your stake, liquid balance and mining progress with a clear view of what matters now.</p>
-      </div>
-
       <div class="profile-grid">
         <stat-card id="card-total-value" label="T-Shares Value" value="$0.00" icon="coins" tone="cyan"></stat-card>
         <stat-card id="card-wallet-hex" label="Liquid HEX" value="0 HEX" subvalue="$0.00" icon="wallet" tone="violet"></stat-card>
@@ -347,12 +336,6 @@
 
     <!-- ========== CHARTS ========== -->
     <section class="tab-content" id="charts" role="tabpanel" aria-labelledby="tab-charts">
-
-      <div class="section-intro">
-        <span class="eyebrow">Market intelligence</span>
-        <h1>Read the market.</h1>
-        <p>Explore live price action and long-term HEX metrics without losing the signal in the noise.</p>
-      </div>
 
       <live-chart-panel heading="Live chart" description="Candles, lines and timeframes for the latest PulseChain market movement.">
         <div class="live-chart-controls mb-1">
@@ -429,39 +412,57 @@
     <!-- ========== SETTINGS ========== -->
     <section class="tab-content" id="settings" role="tabpanel" aria-labelledby="tab-settings">
 
-      <div class="section-intro">
-        <span class="eyebrow">Control center</span>
-        <h1>Make it yours.</h1>
-        <p>Tune refreshes, wallets and miner tracking. Changes are saved to your self-hosted dashboard.</p>
-      </div>
-
       <div class="settings-grid">
-      <settings-card heading="Live data" description="Choose how often the dashboard requests fresh market data.">
-        <div class="form-group">
-          <label for="frequency">Update Frequency (minutes)</label>
-          <div class="input-group">
-            <input class="form-input" type="number" id="frequency" min="1" max="1440" step="1"
-                   value="1" inputmode="numeric" autocomplete="off">
-            <button class="btn btn-primary" id="save-frequency-btn" type="button">Save Frequency</button>
+        <settings-card heading="Live data" description="Choose how often the dashboard requests fresh market data.">
+          <div class="form-group">
+            <label for="frequency">Update Frequency (minutes)</label>
+            <div class="input-group">
+              <input class="form-input" type="number" id="frequency" min="1" max="1440" step="1"
+                     value="1" inputmode="numeric" autocomplete="off">
+              <button class="btn btn-primary" id="save-frequency-btn" type="button">Save Frequency</button>
+            </div>
           </div>
-        </div>
-      </settings-card>
+        </settings-card>
 
-      <settings-card heading="Live chart" description="Set the default range and candle width used by the live chart.">
-        <div class="form-row">
-          <div class="form-group">
-            <label for="live-chart-range-hours">Time Range — Hours</label>
-            <input class="form-input" type="number" id="live-chart-range-hours" min="0.1" max="168"
-                   step="0.5" value="168" inputmode="decimal" autocomplete="off">
+        <settings-card heading="Live chart" description="Set the default range and candle width used by the live chart.">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="live-chart-range-hours">Time Range — Hours</label>
+              <input class="form-input" type="number" id="live-chart-range-hours" min="0.1" max="168"
+                     step="0.5" value="168" inputmode="decimal" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label for="live-chart-candle-minutes">Candle Width — Minutes</label>
+              <input class="form-input" type="number" id="live-chart-candle-minutes" min="1" max="10080"
+                     step="1" value="15" inputmode="numeric" autocomplete="off">
+            </div>
           </div>
+          <button class="btn btn-primary" id="save-live-chart-settings-btn" type="button">Save Live Chart Settings</button>
+        </settings-card>
+
+        <settings-card heading="Historical charts" description="Choose the HEX day where historical charts begin.">
           <div class="form-group">
-            <label for="live-chart-candle-minutes">Candle Width — Minutes</label>
-            <input class="form-input" type="number" id="live-chart-candle-minutes" min="1" max="10080"
-                   step="1" value="15" inputmode="numeric" autocomplete="off">
+            <label for="hist-start-day">Starting Day</label>
+            <div class="input-group">
+              <input class="form-input" type="number" id="hist-start-day" min="1" step="1"
+                     value="1256" inputmode="numeric" autocomplete="off">
+              <button class="btn btn-primary" id="save-hist-btn" type="button">Save Starting Day</button>
+            </div>
           </div>
-        </div>
-        <button class="btn btn-primary" id="save-live-chart-settings-btn" type="button">Save Live Chart Settings</button>
-      </settings-card>
+        </settings-card>
+
+        <settings-card heading="Liquid HEX" description="Set a manual balance to use when no wallet address is configured.">
+          <div class="form-group">
+            <label for="liquid-hex">Liquid HEX Amount</label>
+            <div class="input-group">
+              <input class="form-input" type="number" id="liquid-hex" min="0" step="any"
+                     placeholder="0" inputmode="decimal" autocomplete="off">
+              <button class="btn btn-primary" id="save-liquid-btn" type="button">Save Liquid HEX</button>
+            </div>
+            <p class="form-hint">Used when no wallet address is configured; otherwise the on-chain balance is shown.</p>
+          </div>
+        </settings-card>
+      </div>
 
       <settings-card heading="Wallet addresses" description="Optionally follow liquid HEX and stakes for one or more PulseChain wallets.">
         <div class="form-group">
@@ -476,30 +477,6 @@
           <button class="btn btn-primary" id="save-wallet-btn" type="button">Save Wallet Settings</button>
         </div>
       </settings-card>
-
-      <settings-card heading="Liquid HEX" description="Set a manual balance to use when no wallet address is configured.">
-        <div class="form-group">
-          <label for="liquid-hex">Liquid HEX Amount</label>
-          <div class="input-group">
-            <input class="form-input" type="number" id="liquid-hex" min="0" step="any"
-                   placeholder="0" inputmode="decimal" autocomplete="off">
-            <button class="btn btn-primary" id="save-liquid-btn" type="button">Save Liquid HEX</button>
-          </div>
-          <p class="form-hint">Used when no wallet address is configured; otherwise the on-chain balance is shown.</p>
-        </div>
-      </settings-card>
-
-      <settings-card heading="Historical charts" description="Choose the HEX day where historical charts begin.">
-        <div class="form-group">
-          <label for="hist-start-day">Starting Day</label>
-          <div class="input-group">
-            <input class="form-input" type="number" id="hist-start-day" min="1" step="1"
-                   value="1256" inputmode="numeric" autocomplete="off">
-            <button class="btn btn-primary" id="save-hist-btn" type="button">Save Starting Day</button>
-          </div>
-        </div>
-      </settings-card>
-      </div>
 
       <settings-card heading="Miner management" description="Add a stake manually or review every miner you are tracking.">
         <div class="form-row">
@@ -519,17 +496,17 @@
                    placeholder="0.00" inputmode="decimal" autocomplete="off">
           </div>
         </div>
-        <button class="btn btn-success" id="add-miner-btn" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-          Add Miner
-        </button>
-        <hr class="divider">
-        <p class="form-hint">View and manage all your tracked miners, including completed ones.</p>
-        <button class="btn btn-secondary" id="view-existing-miners-btn" type="button">View Existing Miners</button>
+        <div class="miner-actions">
+          <button class="btn btn-success" id="add-miner-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            Add Miner
+          </button>
+          <button class="btn btn-secondary" id="view-existing-miners-btn" type="button">View Existing Miners</button>
+        </div>
       </settings-card>
 
       <settings-card heading="Diagnostics" description="Inspect the server, RPC connection and background data jobs.">
@@ -582,13 +559,6 @@
       <button class="btn btn-secondary" id="existing-miners-close-footer" type="button">Close</button>
     </div>
   </dialog>
-
-  <footer class="app-footer">
-    <div class="container footer-inner">
-      <span><span class="footer-brand">HEXTRACK</span><span class="footer-separator">/</span>Self-hosted on PulseChain</span>
-      <span>Live data refreshes automatically</span>
-    </div>
-  </footer>
 
   <!-- ================= TOASTS ================= -->
   <div class="notification-container" id="notification-container"></div>
