@@ -576,6 +576,24 @@ a:hover {
     display: block;
 }
 
+/* Spacing for custom element cards in tab sections */
+#settings > settings-card,
+#profile > portfolio-panel,
+#profile > .card,
+#charts > live-chart-panel,
+#charts > .card {
+    display: block;
+    margin-bottom: 1.25rem;
+}
+
+#settings > settings-card:last-child,
+#profile > portfolio-panel:last-child,
+#profile > .card:last-child,
+#charts > live-chart-panel:last-child,
+#charts > .card:last-child {
+    margin-bottom: 0;
+}
+
 @keyframes fadeIn {
     from {
         opacity: 0;
@@ -614,6 +632,12 @@ h3 {
     grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
     gap: 1rem;
     margin-bottom: 1.25rem;
+}
+
+.profile-grid > stat-card {
+    display: block;
+    min-width: 0;
+    width: 100%;
 }
 
 .stat-card {

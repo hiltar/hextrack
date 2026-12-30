@@ -313,8 +313,7 @@
         </div>
         <div class="chart-container">
           <canvas id="historicalValueChart" role="img"
-                  aria-label="Historical portfolio value chart. Scroll to zoom and drag to pan."
-                  title="Scroll to zoom · drag to pan"></canvas>
+                  aria-label="Historical portfolio value chart"></canvas>
         </div>
       </portfolio-panel>
 
@@ -503,9 +502,8 @@
       </settings-card>
 
       <settings-card title="Existing Miners">
-        <div class="list-container" id="existing-miners">
-          <p class="empty-msg">Loading miners…</p>
-        </div>
+        <p class="form-hint">View and manage all your tracked miners, including completed ones.</p>
+        <button class="btn btn-secondary" id="view-existing-miners-btn" type="button">View Existing Miners</button>
       </settings-card>
 
       <settings-card title="Diagnostics">
@@ -542,6 +540,22 @@
     <button class="btn btn-secondary" id="tx-history-close-footer" type="button">Close</button>
   </div>
 </dialog>
+
+  <!-- ================= EXISTING MINERS MODAL ================= -->
+  <dialog id="existing-miners-modal" class="modal modal-wide" aria-labelledby="existing-miners-title">
+    <div class="modal-header">
+      <h3 id="existing-miners-title">Existing Miners</h3>
+      <button class="btn-close" id="existing-miners-close" type="button" aria-label="Close existing miners">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="list-container" id="existing-miners">
+        <p class="empty-msg">Loading miners…</p>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="existing-miners-close-footer" type="button">Close</button>
+    </div>
+  </dialog>
 
   <!-- ================= TOASTS ================= -->
   <div class="notification-container" id="notification-container"></div>

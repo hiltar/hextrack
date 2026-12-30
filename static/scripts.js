@@ -2107,6 +2107,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
   initTransactionHistory();
 
+  // Existing miners modal
+  const existingMinersModal = $('existing-miners-modal');
+  const viewExistingMinersBtn = $('view-existing-miners-btn');
+  if (existingMinersModal && viewExistingMinersBtn) {
+    viewExistingMinersBtn.addEventListener('click', () => {
+      refreshMiners();
+      if (existingMinersModal.showModal) existingMinersModal.showModal();
+      else existingMinersModal.setAttribute('open', '');
+    });
+    $('existing-miners-close')?.addEventListener('click', () => existingMinersModal.close());
+    $('existing-miners-close-footer')?.addEventListener('click', () => existingMinersModal.close());
+    existingMinersModal.addEventListener('click', (e) => {
+      if (e.target === existingMinersModal) existingMinersModal.close();
+    });
+  }
+
   window.addEventListener('beforeunload', () => { try { S.es?.close(); } catch {} });
 
   initialLoad();
