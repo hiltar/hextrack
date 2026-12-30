@@ -420,8 +420,7 @@
     <!-- ========== SETTINGS ========== -->
     <section class="tab-content" id="settings" role="tabpanel" aria-labelledby="tab-settings">
 
-      <div class="card">
-        <h3>Live Data Settings</h3>
+      <settings-card title="Live Data Settings">
         <div class="form-group">
           <label for="frequency">Update Frequency (minutes)</label>
           <div class="input-group">
@@ -430,10 +429,9 @@
             <button class="btn btn-primary" id="save-frequency-btn" type="button">Save Frequency</button>
           </div>
         </div>
-      </div>
+      </settings-card>
 
-      <div class="card">
-        <h3>Live Chart Settings</h3>
+      <settings-card title="Live Chart Settings">
         <div class="form-row">
           <div class="form-group">
             <label for="live-chart-range-hours">Time Range — Hours</label>
@@ -447,10 +445,9 @@
           </div>
         </div>
         <button class="btn btn-primary" id="save-live-chart-settings-btn" type="button">Save Live Chart Settings</button>
-      </div>
+      </settings-card>
 
-      <div class="card">
-        <h3>Wallet Addresses</h3>
+      <settings-card title="Wallet Addresses">
         <div class="form-group">
           <label for="wallet-addresses">Address</label>
           <textarea class="form-input" id="wallet-addresses" rows="3" spellcheck="false"
@@ -462,10 +459,9 @@
         <div class="form-group" style="margin-top:.75rem;">
           <button class="btn btn-primary" id="save-wallet-btn" type="button">Save Wallet Settings</button>
         </div>
-      </div>
+      </settings-card>
 
-      <div class="card">
-        <h3>Liquid HEX Settings</h3>
+      <settings-card title="Liquid HEX Settings">
         <div class="form-group">
           <label for="liquid-hex">Liquid HEX Amount</label>
           <div class="input-group">
@@ -475,10 +471,9 @@
           </div>
           <p class="form-hint">Used when no wallet address is configured; otherwise the on-chain balance is shown.</p>
         </div>
-      </div>
+      </settings-card>
 
-      <div class="card">
-        <h3>Historical Chart Settings</h3>
+      <settings-card title="Historical Chart Settings">
         <div class="form-group">
           <label for="hist-start-day">Starting Day</label>
           <div class="input-group">
@@ -487,10 +482,9 @@
             <button class="btn btn-primary" id="save-hist-btn" type="button">Save Starting Day</button>
           </div>
         </div>
-      </div>
+      </settings-card>
 
-      <div class="card">
-        <h3>Add New Miner</h3>
+      <settings-card title="Add New Miner">
         <div class="form-row">
           <div class="form-group">
             <label for="start-date">Start Date</label>
@@ -516,19 +510,17 @@
           </svg>
           Add Miner
         </button>
-      </div>
+      </settings-card>
 
-      <div class="card">
-        <h3>Existing Miners</h3>
+      <settings-card title="Existing Miners">
         <div class="list-container" id="existing-miners">
           <p class="empty-msg">Loading miners…</p>
         </div>
-      </div>
+      </settings-card>
 
-      <div class="card">
-        <h3>Diagnostics</h3>
+      <settings-card title="Diagnostics">
         <div id="status-panel" class="status-panel" role="status">Loading…</div>
-      </div>
+      </settings-card>
 
     </section>
   </main>
