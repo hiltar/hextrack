@@ -1305,6 +1305,8 @@ let portfolioSeries = null;
 let portfolioMarkers = null;
 let portfolioRows = [];
 let portfolioFullRange = null;
+let portfolioView = null;
+let portfolioApplying = false;
 
 function initPortfolioChart() {
   const el = $('portfolio-chart-container');
@@ -1321,7 +1323,10 @@ function initPortfolioChart() {
   });
   portfolioMarkers = LightweightCharts.createSeriesMarkers(portfolioSeries, []);
   portfolioChart.subscribeCrosshairMove(param => renderPortfolioLegend(param));
-  portfolioChart.timeScale().subscribeVisibleTimeRangeChange(() => updatePortfolioZoomControls());
+  portfolioChart.timeScale().subscribeVisibleTimeRangeChange(range => {
+    if (!portfolioApplying && range) portfolioView = { from: range.from, to: range.to };
+    updatePortfolioZoomControls();
+  });
 }
 
 function portfolioDayRows() {
@@ -1426,12 +1431,23 @@ function updatePortfolioZoomControls() {
 
 function applyPortfolioRange(range) {
   if (!portfolioChart || !portfolioFullRange) return;
-  portfolioChart.timeScale().setVisibleRange(clampPortfolioRange(range));
+  const clamped = clampPortfolioRange(range);
+  portfolioView = { from: clamped.from, to: clamped.to };
+  portfolioApplying = true;
+  try { portfolioChart.timeScale().setVisibleRange(clamped); } finally { portfolioApplying = false; }
+  updatePortfolioZoomControls();
+}
+
+function fitPortfolioContent() {
+  if (!portfolioChart) return;
+  portfolioView = null;
+  portfolioApplying = true;
+  try { portfolioChart.timeScale().fitContent(); } finally { portfolioApplying = false; }
   updatePortfolioZoomControls();
 }
 
 function resetPortfolioZoom() {
-  if (portfolioFullRange) applyPortfolioRange({ ...portfolioFullRange });
+  if (portfolioFullRange) fitPortfolioContent();
 }
 
 function zoomPortfolioChart(factor) {
@@ -1470,11 +1486,26 @@ function renderPortfolioChart() {
   const p = $('hist-growth-pct');
   if (p) { p.textContent = `${growth >= 0 ? '+' : ''}${fmt(pct, 2)}%`; p.style.color = col; }
 
-  const previousRange = portfolioChart.timeScale().getVisibleRange();
-  portfolioFullRange = { from: rows[0].time, to: rows[rows.length - 1].time };
-  portfolioSeries.setData(rows.map(r => ({ time: r.time, value: r.value })));
-  portfolioMarkers.setMarkers(buildPortfolioMarkers());
-  applyPortfolioRange(previousRange || { ...portfolioFullRange });
+  const desiredFull = !portfolioView || (portfolioFullRange
+    && portfolioView.from <= portfolioFullRange.from + HEX_SECS_PER_DAY
+    && portfolioView.to >= portfolioFullRange.to - HEX_SECS_PER_DAY);
+  portfolioApplying = true;
+  try {
+    portfolioFullRange = { from: rows[0].time, to: rows[rows.length - 1].time };
+    portfolioSeries.setData(rows.map(r => ({ time: r.time, value: r.value })));
+    portfolioMarkers.setMarkers(buildPortfolioMarkers());
+    if (desiredFull) {
+      portfolioView = null;
+      portfolioChart.timeScale().fitContent();
+    } else {
+      const clamped = clampPortfolioRange(portfolioView);
+      portfolioView = { from: clamped.from, to: clamped.to };
+      portfolioChart.timeScale().setVisibleRange(clamped);
+    }
+  } finally {
+    portfolioApplying = false;
+  }
+  updatePortfolioZoomControls();
   renderPortfolioLegend(null);
 }
 
