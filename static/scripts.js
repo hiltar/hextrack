@@ -112,56 +112,42 @@ function showNotification(message, type = 'success') {
 
 function showConfirmModal(title, message) {
   return new Promise(resolve => {
-    const d = document.createElement('dialog');
-    d.className = 'modal';
-    const titleId = `dlg-title-${Date.now()}`;
-    d.setAttribute('aria-labelledby', titleId);
-
-    const header = document.createElement('header');
-    header.className = 'modal-header';
-    const h3 = document.createElement('h3');
-    h3.textContent = title;
-    h3.id = titleId;
-    const x = document.createElement('button');
-    x.className = 'btn-close';
-    x.type = 'button';
-    x.textContent = '×';
-    x.setAttribute('aria-label', 'Close');
-    header.append(h3, x);
+    const modal = document.createElement('app-modal');
+    modal.setAttribute('title', title);
 
     const body = document.createElement('p');
-    body.className = 'modal-body';
     body.textContent = message;
+    modal.appendChild(body);
 
-    const footer = document.createElement('footer');
-    footer.className = 'modal-footer';
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = 'btn btn-secondary';
     cancel.textContent = 'Cancel';
+    cancel.setAttribute('slot', 'footer');
+    modal.appendChild(cancel);
+
     const ok = document.createElement('button');
     ok.type = 'button';
     ok.className = 'btn btn-danger';
     ok.textContent = 'Confirm';
-    footer.append(cancel, ok);
+    ok.setAttribute('slot', 'footer');
+    modal.appendChild(ok);
 
-    d.append(header, body, footer);
-    document.body.appendChild(d);
+    document.body.appendChild(modal);
 
     let done = false;
     const cleanup = result => {
       if (done) return;
       done = true;
-      if (d.open) d.close();
-      d.remove();
+      modal.close();
+      modal.remove();
       resolve(result);
     };
-    x.addEventListener('click', () => cleanup(false));
     cancel.addEventListener('click', () => cleanup(false));
     ok.addEventListener('click', () => cleanup(true));
-    d.addEventListener('cancel', e => { e.preventDefault(); cleanup(false); });
+    modal.addEventListener('close', () => cleanup(false));
 
-    d.showModal();
+    modal.showModal();
     cancel.focus();
   });
 }
@@ -767,55 +753,32 @@ function renderMiners() {
     }
     box.innerHTML = '';
     
-    // Filter tabs
-    const tabs = document.createElement('div');
-    tabs.className = 'miner-filter-tabs';
-    const filters = [
+    // Filter tabs and sort control
+    const filterTabs = document.createElement('filter-tabs');
+    filterTabs.filters = [
       { id: 'active', label: `Active (${active.length})` },
       { id: 'completed', label: `Completed (${completed.length})` },
       { id: 'all', label: `All (${S.miners.length})` }
     ];
-    filters.forEach(f => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `miner-filter-tab${S.minerFilter === f.id ? ' active' : ''}`;
-      btn.textContent = f.label;
-      btn.addEventListener('click', () => {
-        S.minerFilter = f.id;
-        LS.set('miner-filter', f.id);
-        renderMiners();
-      });
-      tabs.appendChild(btn);
-    });
-    box.appendChild(tabs);
-    
-    // Sort control
-    const sortRow = document.createElement('div');
-    sortRow.className = 'miner-sort-row';
-    const sortLabel = document.createElement('label');
-    sortLabel.textContent = 'Sort by:';
-    sortLabel.className = 'miner-sort-label';
-    const sortSelect = document.createElement('select');
-    sortSelect.className = 'miner-sort-select';
-    [
+    filterTabs.activeFilter = S.minerFilter;
+    filterTabs.sortOptions = [
       { value: 'endDate', label: 'End Date' },
       { value: 'startDate', label: 'Start Date' },
       { value: 'tShares', label: 'T-Shares' },
       { value: 'progress', label: 'Progress' }
-    ].forEach(opt => {
-      const o = document.createElement('option');
-      o.value = opt.value;
-      o.textContent = opt.label;
-      o.selected = S.minerSort === opt.value;
-      sortSelect.appendChild(o);
+    ];
+    filterTabs.activeSort = S.minerSort;
+    filterTabs.addEventListener('filter-change', (e) => {
+      S.minerFilter = e.detail.filter;
+      LS.set('miner-filter', S.minerFilter);
+      renderMiners();
     });
-    sortSelect.addEventListener('change', () => {
-      S.minerSort = sortSelect.value;
+    filterTabs.addEventListener('sort-change', (e) => {
+      S.minerSort = e.detail.sort;
       LS.set('miner-sort', S.minerSort);
       renderMiners();
     });
-    sortRow.append(sortLabel, sortSelect);
-    box.appendChild(sortRow);
+    box.appendChild(filterTabs);
     
     // Filter miners based on selected filter
     let displayMiners;

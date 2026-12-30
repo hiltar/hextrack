@@ -666,3 +666,288 @@ class ChartCard extends HTMLElement {
   }
 }
 customElements.define('chart-card', ChartCard);
+
+// ---------------------------------------------------------------------------
+// <app-modal> — Modal dialog component
+// Usage: <app-modal title="Confirm"> ...body... <button slot="footer">OK</button> </app-modal>
+// ---------------------------------------------------------------------------
+class AppModal extends HTMLElement {
+  static get observedAttributes() { return ['title', 'open']; }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback() { this.render(); }
+  attributeChangedCallback() { this.render(); }
+
+  get open() { return this.hasAttribute('open'); }
+  set open(v) { this.toggleAttribute('open', v); }
+
+  showModal() { this.open = true; }
+  close() { this.open = false; this.dispatchEvent(new CustomEvent('close')); }
+
+  render() {
+    const title = this.getAttribute('title') || '';
+    const isOpen = this.hasAttribute('open');
+
+    this.shadowRoot.innerHTML = `
+      ${createStyle(BASE_STYLES + `
+        .backdrop {
+          position: fixed;
+          inset: 0;
+          background: rgba(0,0,0,0.7);
+          backdrop-filter: blur(3px);
+          z-index: 2000;
+          display: ${isOpen ? 'flex' : 'none'};
+          align-items: center;
+          justify-content: center;
+        }
+        .modal {
+          background: var(--surface);
+          color: var(--text);
+          border-radius: var(--radius-lg);
+          width: min(500px, calc(100vw - 2rem));
+          max-width: 95vw;
+          max-height: min(90dvh, 680px);
+          box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+        }
+        .header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 1rem;
+          padding: 1rem 1.25rem;
+          border-bottom: 1px solid var(--border);
+        }
+        .title { font-size: 1.15rem; margin: 0; }
+        .close-btn {
+          background: none;
+          border: none;
+          font-size: 1.3rem;
+          cursor: pointer;
+          color: var(--text-muted);
+          padding: 0.25rem;
+          min-width: 40px;
+          min-height: 40px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: var(--radius-sm);
+        }
+        .close-btn:hover { color: var(--danger-text); background: rgba(239,68,68,0.08); }
+        .body { flex: 1; padding: 1rem 1.25rem; overflow: auto; }
+        .footer {
+          display: flex;
+          justify-content: flex-end;
+          gap: 0.5rem;
+          padding: 1rem 1.25rem;
+          border-top: 1px solid var(--border);
+          background: var(--surface-hover);
+        }
+        ::slotted([slot="footer"]) { pointer-events: auto; }
+      `)}
+      <div class="backdrop" part="backdrop">
+        <div class="modal" part="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+          <div class="header">
+            <h3 class="title" id="modal-title">${title}</h3>
+            <button class="close-btn" aria-label="Close">&times;</button>
+          </div>
+          <div class="body"><slot></slot></div>
+          <div class="footer"><slot name="footer"></slot></div>
+        </div>
+      </div>
+    `;
+
+    this.shadowRoot.querySelector('.close-btn').addEventListener('click', () => this.close());
+    this.shadowRoot.querySelector('.backdrop').addEventListener('click', (e) => {
+      if (e.target.classList.contains('backdrop')) this.close();
+    });
+  }
+}
+customElements.define('app-modal', AppModal);
+
+// ---------------------------------------------------------------------------
+// <filter-tabs> — Filter tabs and sort control for miners
+// Emits 'filter-change' and 'sort-change' events
+// ---------------------------------------------------------------------------
+class FilterTabs extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._filters = [];
+    this._activeFilter = 'active';
+    this._sortOptions = [];
+    this._activeSort = 'endDate';
+  }
+
+  set filters(f) { this._filters = f; this.render(); }
+  set activeFilter(v) { this._activeFilter = v; this.render(); }
+  set sortOptions(o) { this._sortOptions = o; this.render(); }
+  set activeSort(v) { this._activeSort = v; this.render(); }
+
+  connectedCallback() { this.render(); }
+
+  render() {
+    const filtersHtml = this._filters.map(f => `
+      <button class="tab${f.id === this._activeFilter ? ' active' : ''}" data-filter="${f.id}">
+        ${f.label}
+      </button>
+    `).join('');
+
+    const sortOptionsHtml = this._sortOptions.map(o => `
+      <option value="${o.value}" ${o.value === this._activeSort ? 'selected' : ''}>${o.label}</option>
+    `).join('');
+
+    this.shadowRoot.innerHTML = `
+      ${createStyle(BASE_STYLES + `
+        .container { margin-bottom: 1rem; }
+        .tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+        .tab {
+          padding: 0.4rem 0.9rem;
+          border: 1px solid var(--border);
+          border-radius: var(--radius-pill);
+          background: var(--surface);
+          color: var(--text-muted);
+          font-size: 0.85rem;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.2s;
+          font-family: var(--font);
+        }
+        .tab:hover { border-color: var(--primary); color: var(--text); }
+        .tab.active { background: var(--primary); border-color: var(--primary); color: var(--primary-contrast); }
+        .sort-row { display: flex; align-items: center; gap: 0.5rem; }
+        .sort-label { font-size: 0.85rem; color: var(--text-muted); font-weight: 600; }
+        .sort-select {
+          padding: 0.35rem 0.65rem;
+          border: 1px solid var(--border);
+          border-radius: var(--radius-sm);
+          background: var(--surface);
+          color: var(--text);
+          font-size: 0.85rem;
+          cursor: pointer;
+          font-family: var(--font);
+        }
+        .sort-select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,183,235,0.22); }
+      `)}
+      <div class="container">
+        <div class="tabs">${filtersHtml}</div>
+        <div class="sort-row">
+          <label class="sort-label">Sort by:</label>
+          <select class="sort-select">${sortOptionsHtml}</select>
+        </div>
+      </div>
+    `;
+
+    this.shadowRoot.querySelectorAll('.tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this._activeFilter = btn.dataset.filter;
+        this.render();
+        this.dispatchEvent(new CustomEvent('filter-change', { detail: { filter: this._activeFilter }, bubbles: true }));
+      });
+    });
+
+    this.shadowRoot.querySelector('.sort-select').addEventListener('change', (e) => {
+      this._activeSort = e.target.value;
+      this.dispatchEvent(new CustomEvent('sort-change', { detail: { sort: this._activeSort }, bubbles: true }));
+    });
+  }
+}
+customElements.define('filter-tabs', FilterTabs);
+
+// ---------------------------------------------------------------------------
+// <live-chart-panel> — Live chart panel container
+// Usage: <live-chart-panel title="Live Chart"> ...controls, stats, canvas, legend... </live-chart-panel>
+// ---------------------------------------------------------------------------
+class LiveChartPanel extends HTMLElement {
+  static get observedAttributes() { return ['title']; }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback() { this.render(); }
+  attributeChangedCallback() { this.render(); }
+
+  render() {
+    const title = this.getAttribute('title') || '';
+
+    this.shadowRoot.innerHTML = `
+      ${createStyle(BASE_STYLES + `
+        :host { display: block; }
+        .panel {
+          background: var(--surface);
+          border: 1px solid var(--border);
+          border-radius: var(--radius);
+          padding: 1.25rem;
+          margin-bottom: 1.25rem;
+          box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+        }
+        .title {
+          margin-bottom: 1rem;
+          font-size: 1.15rem;
+          border-bottom: 1px solid var(--border);
+          padding-bottom: 0.5rem;
+          color: var(--text);
+        }
+      `)}
+      <div class="panel" part="panel">
+        <h3 class="title">${title}</h3>
+        <slot></slot>
+      </div>
+    `;
+  }
+}
+customElements.define('live-chart-panel', LiveChartPanel);
+
+// ---------------------------------------------------------------------------
+// <portfolio-panel> — Portfolio chart panel container
+// Usage: <portfolio-panel title="Historical Portfolio Value"> ...controls, stats, canvas... </portfolio-panel>
+// ---------------------------------------------------------------------------
+class PortfolioPanel extends HTMLElement {
+  static get observedAttributes() { return ['title']; }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback() { this.render(); }
+  attributeChangedCallback() { this.render(); }
+
+  render() {
+    const title = this.getAttribute('title') || '';
+
+    this.shadowRoot.innerHTML = `
+      ${createStyle(BASE_STYLES + `
+        :host { display: block; }
+        .panel {
+          background: var(--surface);
+          border: 1px solid var(--border);
+          border-radius: var(--radius);
+          padding: 1.25rem;
+          margin-bottom: 1.25rem;
+          box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+        }
+        .title {
+          margin-bottom: 1rem;
+          font-size: 1.15rem;
+          border-bottom: 1px solid var(--border);
+          padding-bottom: 0.5rem;
+          color: var(--text);
+        }
+      `)}
+      <div class="panel" part="panel">
+        <h3 class="title">${title}</h3>
+        <slot></slot>
+      </div>
+    `;
+  }
+}
+customElements.define('portfolio-panel', PortfolioPanel);
