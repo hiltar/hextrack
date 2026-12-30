@@ -133,33 +133,6 @@ const COMPONENT_STYLES = `
     border-radius: 9px;
   }
   .close:hover, .close-btn:hover { background: rgba(255, 255, 255, 0.1); }
-  .miner-card {
-    margin-bottom: 0.75rem;
-    padding: 1.25rem;
-    background: linear-gradient(145deg, rgba(23, 33, 49, 0.72), rgba(17, 24, 36, 0.94));
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
-    transition: border-color 0.2s ease, transform 0.2s ease;
-  }
-  .miner-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
-  .miner-card.matured { border-color: rgba(52, 211, 153, 0.35); }
-  .miner-card.completed { opacity: 0.7; }
-  .miner-card .header { align-items: flex-start; margin-bottom: 1.1rem; border-bottom: 0; }
-  .miner-card .dates { flex-direction: row; gap: 1.5rem; }
-  .miner-card .date-value { margin-top: 0.2rem; color: var(--text); font-size: 0.9rem; }
-  .miner-card .tshares-value { color: var(--primary); font-size: 1.35rem; }
-  .miner-card .progress-container { margin: 1rem 0; }
-  .miner-card .progress-info { color: var(--text-muted); }
-  .miner-card .days-left strong { color: var(--text-strong); }
-  .miner-card .maturity-date { color: var(--text-muted); }
-  .miner-card .percentage { color: var(--primary); }
-  .miner-card .progress-bar { height: 8px; background: rgba(8, 11, 18, 0.6); border: 0; }
-  .miner-card .progress-fill { background: linear-gradient(90deg, #0891b2, var(--primary)); }
-  .miner-card .progress-fill.matured { background: linear-gradient(90deg, #059669, var(--success)); }
-  .miner-card .footer { align-items: center; justify-content: flex-start; gap: 0.5rem; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border); }
-  .miner-card .footer .btn { margin-left: auto; }
-  .miner-card .source-tag { background: rgba(148, 163, 184, 0.05); border-style: solid; }
   .status-badge { letter-spacing: 0.06em; }
   .status-badge.active { color: var(--primary); background: rgba(34, 211, 238, 0.1); border-color: rgba(34, 211, 238, 0.25); }
   .status-badge.matured { color: var(--success-text); background: rgba(52, 211, 153, 0.1); border-color: rgba(52, 211, 153, 0.25); }
@@ -173,7 +146,6 @@ const COMPONENT_STYLES = `
   }
   .btn-danger { color: #fff1f2; background: #e11d48; }
   .btn-danger:hover { background: #be123c; }
-  .skeleton-card .card::before { display: none; }
   .skeleton { background: linear-gradient(90deg, var(--surface-hover) 25%, var(--surface-strong) 50%, var(--surface-hover) 75%); background-size: 200% 100%; }
   .container { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem; }
   .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0; }
@@ -455,8 +427,8 @@ class ToastMessage extends HTMLElement {
 customElements.define('toast-message', ToastMessage);
 
 // ---------------------------------------------------------------------------
-// <miner-card> — Miner card with progress bar
-// Usage: <miner-card></miner-card> then set .miner = {...}
+// <miner-card> — Compact single-row miner with maturity progress
+// Usage: <miner-card></miner-card> then set .miner = {...} and .progress = {...}
 // ---------------------------------------------------------------------------
 class MinerCard extends HTMLElement {
   constructor() {
@@ -488,10 +460,12 @@ class MinerCard extends HTMLElement {
 
     const matured = p.matured;
     const completed = m.status === 'completed';
-    const cardClass = `miner-card${matured ? ' matured' : ''}${completed ? ' completed' : ''}`;
+    const rowClass = `miner-row${matured ? ' matured' : ''}${completed ? ' completed' : ''}`;
 
     const statusLabel = completed ? 'Completed' : matured ? 'Matured' : 'Active';
     const statusClass = completed ? 'completed' : matured ? 'matured' : 'active';
+
+    const formatDate = d => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
     const addressTag = m.address
       ? `<span class="source-tag">${m.address.slice(0, 6)}…${m.address.slice(-4)}</span>`
@@ -501,167 +475,123 @@ class MinerCard extends HTMLElement {
       ? `<button class="btn btn-danger btn-sm" id="end-btn" aria-label="End miner starting on ${m.startDate}">End Miner</button>`
       : '';
 
+    const tShares = Number(m.tShares || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES + `
-        .miner-card {
+        .miner-row {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 0.5rem 1.25rem;
+          padding: 0.65rem 1rem;
+          margin-bottom: 0.5rem;
           background: var(--surface-hover);
           border: 1px solid var(--border);
-          border-radius: var(--radius);
-          padding: 1.25rem;
-          margin-bottom: 1rem;
-          min-width: 0;
+          border-radius: var(--radius-sm);
           transition: border-color 0.2s, box-shadow 0.2s;
         }
-        .miner-card:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(0,0,0,0.28); }
-        .miner-card.matured { border-color: rgba(34,197,94,0.3); }
-        .miner-card.completed { opacity: 0.75; }
-        .header {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          margin-bottom: 1rem;
-          flex-wrap: wrap;
-          gap: 0.75rem;
-        }
-        .dates { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
-        .date-item { display: flex; flex-direction: column; gap: 0.15rem; }
-        .date-label {
-          font-size: 0.75rem;
-          color: var(--text-muted);
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-        }
-        .date-value {
-          font-size: 0.95rem;
+        .miner-row:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(0,0,0,0.28); }
+        .miner-row.matured { border-color: rgba(34,197,94,0.3); }
+        .miner-row.completed { opacity: 0.75; }
+        .status-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.4rem;
+          padding: 0.25rem 0.6rem;
+          border-radius: var(--radius-pill);
+          font-size: 0.7rem;
           font-weight: 700;
-          color: var(--text);
-          font-variant-numeric: tabular-nums;
-        }
-        .tshares { text-align: right; }
-        .tshares-label {
-          font-size: 0.75rem;
-          color: var(--text-muted);
           text-transform: uppercase;
           letter-spacing: 0.5px;
+          white-space: nowrap;
         }
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+        .status-badge.active { background: rgba(0,183,235,0.14); color: var(--primary); border: 1px solid rgba(0,183,235,0.25); }
+        .status-badge.matured { background: rgba(34,197,94,0.14); color: var(--success-text); border: 1px solid rgba(34,197,94,0.25); }
+        .status-badge.completed { background: rgba(156,163,175,0.14); color: var(--text-muted); border: 1px solid rgba(156,163,175,0.25); }
+        .period { display: inline-flex; align-items: center; gap: 0.45rem; white-space: nowrap; }
+        .date { font-size: 0.85rem; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+        .arrow { color: var(--text-muted); font-size: 0.85rem; }
+        .tshares { display: inline-flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; }
         .tshares-value {
-          font-size: 1.25rem;
-          font-weight: 800;
+          font-family: var(--display-font);
+          font-size: 1.05rem;
+          font-weight: 700;
           color: var(--primary);
           font-variant-numeric: tabular-nums;
         }
-        .progress-container { margin: 1rem 0; }
-        .progress-info {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 1rem;
-          flex-wrap: wrap;
-          margin-bottom: 0.5rem;
-          font-size: 0.85rem;
-        }
-        .days-left { color: var(--text-muted); }
-        .days-left strong { color: var(--text); font-weight: 700; }
-        .maturity-date { color: var(--text-muted); font-size: 0.8rem; font-weight: 400; }
-        .percentage { font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums; }
+        .tshares-unit { font-size: 0.75rem; color: var(--text-muted); }
+        .progress { display: inline-flex; align-items: center; gap: 0.75rem; flex: 1 1 220px; min-width: 180px; }
         .progress-bar {
-          width: 100%;
-          height: 12px;
-          background: var(--surface);
+          flex: 1;
+          height: 6px;
+          background: rgba(8, 11, 18, 0.6);
           border-radius: var(--radius-pill);
           overflow: hidden;
-          position: relative;
-          border: 1px solid var(--border);
         }
         .progress-fill {
+          display: block;
           height: 100%;
           background: linear-gradient(90deg, rgba(0,183,235,0.55), var(--primary));
           border-radius: var(--radius-pill);
           transition: width 0.5s ease;
-          position: relative;
         }
-        .progress-fill.matured { background: linear-gradient(90deg, #22c55e 0%, #16a34a 100%); }
-        .footer {
-          display: flex;
-          justify-content: flex-end;
-          gap: 0.5rem;
-          flex-wrap: wrap;
-          margin-top: 1rem;
-          padding-top: 1rem;
-          border-top: 1px solid var(--border);
-        }
-        .status-badge {
-          display: inline-flex;
-          align-items: center;
-          padding: 0.35rem 0.75rem;
-          border-radius: var(--radius-pill);
-          font-size: 0.75rem;
-          font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-        }
-        .status-badge.active { background: rgba(0,183,235,0.14); color: var(--primary); border: 1px solid rgba(0,183,235,0.25); }
-        .status-badge.matured { background: rgba(34,197,94,0.14); color: var(--success-text); border: 1px solid rgba(34,197,94,0.25); }
-        .status-badge.completed { background: rgba(156,163,175,0.14); color: var(--text-muted); border: 1px solid rgba(156,163,175,0.25); }
+        .progress-fill.matured { background: linear-gradient(90deg, #22c55e, #16a34a); }
+        .progress-meta { display: inline-flex; align-items: baseline; gap: 0.5rem; white-space: nowrap; }
+        .percentage { font-size: 0.85rem; font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums; }
+        .days-left { font-size: 0.75rem; color: var(--text-muted); }
+        .miner-row.matured .percentage, .miner-row.matured .days-left { color: var(--success-text); }
+        .wallet { display: inline-flex; }
+        .wallet:empty { display: none; }
         .source-tag {
           font-family: var(--mono-font);
           font-size: 0.75rem;
           color: var(--text-muted);
-          padding: 0.3rem 0.55rem;
+          padding: 0.25rem 0.55rem;
           border: 1px dashed var(--border);
           border-radius: var(--radius-pill);
+          white-space: nowrap;
         }
+        .actions { display: inline-flex; margin-left: auto; }
+        .actions:empty { display: none; }
         .btn {
           display: inline-flex;
           align-items: center;
           justify-content: center;
           padding: 0.35rem 0.7rem;
-          min-height: 36px;
+          min-height: 32px;
           border: 1px solid transparent;
-          border-radius: var(--radius);
+          border-radius: var(--radius-sm);
           font-weight: 600;
-          font-size: 0.85rem;
+          font-size: 0.8rem;
           cursor: pointer;
         }
         .btn-danger { background: #b91c1c; color: #fff; }
         .btn-danger:hover { background: #991b1b; }
       `}${COMPONENT_STYLES}</style>
-      <div class="${cardClass}" part="card">
-        <div class="header">
-          <div class="dates">
-            <div class="date-item">
-              <span class="date-label">Start</span>
-              <div class="date-value">${m.startDate}</div>
-            </div>
-            <div class="date-item">
-              <span class="date-label">End</span>
-              <div class="date-value">${m.endDate}</div>
-            </div>
-          </div>
-          <div class="tshares">
-            <div class="tshares-label">T-Shares</div>
-            <div class="tshares-value">${Number(m.tShares || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-          </div>
-        </div>
-        <div class="progress-container">
-          <div class="progress-info">
-            <span class="days-left">${matured
-              ? `<strong>Matured</strong><span class="maturity-date"> on ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>`
-              : `<strong>${p.left}</strong> days remaining`
-            }</span>
+      <div class="${rowClass}" part="card">
+        <span class="status-badge ${statusClass}"><span class="status-dot"></span>${statusLabel}</span>
+        <span class="period">
+          <span class="date">${formatDate(p.startDate)}</span>
+          <span class="arrow" aria-hidden="true">→</span>
+          <span class="date">${formatDate(p.endDate)}</span>
+        </span>
+        <span class="tshares">
+          <span class="tshares-value">${tShares}</span>
+          <span class="tshares-unit">T-Shares</span>
+        </span>
+        <span class="progress">
+          <span class="progress-bar" role="progressbar" aria-valuenow="${p.pct.toFixed(0)}" aria-valuemin="0" aria-valuemax="100" aria-label="Mining progress: ${p.pct.toFixed(1)}% complete">
+            <span class="progress-fill${matured ? ' matured' : ''}" style="width: ${p.pct}%"></span>
+          </span>
+          <span class="progress-meta">
             <span class="percentage">${p.pct.toFixed(1)}%</span>
-          </div>
-          <div class="progress-bar">
-            <div class="progress-fill${matured ? ' matured' : ''}" style="width: ${p.pct}%"
-                 role="progressbar" aria-valuenow="${p.pct.toFixed(0)}" aria-valuemin="0" aria-valuemax="100"
-                 aria-label="Mining progress: ${p.pct.toFixed(1)}% complete"></div>
-          </div>
-        </div>
-        <div class="footer">
-          <span class="status-badge ${statusClass}">${statusLabel}</span>
-          ${addressTag}
-          ${actionButton}
-        </div>
+            <span class="days-left">${completed ? 'Completed' : matured ? 'Matured' : `${p.left}d left`}</span>
+          </span>
+        </span>
+        <span class="wallet">${addressTag}</span>
+        <span class="actions">${actionButton}</span>
       </div>
     `;
 
@@ -676,7 +606,7 @@ class MinerCard extends HTMLElement {
 customElements.define('miner-card', MinerCard);
 
 // ---------------------------------------------------------------------------
-// <skeleton-card> — Loading placeholder for miner cards
+// <skeleton-card> — Loading placeholder matching the compact miner row
 // ---------------------------------------------------------------------------
 class SkeletonCard extends HTMLElement {
   constructor() {
@@ -689,52 +619,40 @@ class SkeletonCard extends HTMLElement {
   render() {
     this.shadowRoot.innerHTML = `
       <style>${BASE_STYLES + `
-        .card {
+        .miner-row {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 0.5rem 1.25rem;
+          padding: 0.65rem 1rem;
+          margin-bottom: 0.5rem;
           background: var(--surface-hover);
           border: 1px solid var(--border);
-          border-radius: var(--radius);
-          padding: 1.25rem;
-          margin-bottom: 1rem;
+          border-radius: var(--radius-sm);
           pointer-events: none;
         }
         .skeleton {
           background: linear-gradient(90deg, var(--surface-hover) 25%, var(--surface-strong) 50%, var(--surface-hover) 75%);
           background-size: 200% 100%;
           animation: shimmer 1.2s infinite;
-          border-radius: var(--radius);
+          border-radius: var(--radius-sm);
         }
         @keyframes shimmer { to { background-position: -200% 0; } }
-        .header { display: flex; justify-content: space-between; margin-bottom: 1rem; }
-        .dates { display: flex; flex-direction: column; gap: 0.4rem; }
-        .line { height: 12px; }
-        .line-sm { width: 60px; }
-        .line-md { width: 80px; height: 16px; }
-        .tshares { display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-end; }
-        .progress { margin: 1rem 0; }
-        .bar { height: 12px; border-radius: var(--radius-pill); width: 100%; }
-        .footer { display: flex; justify-content: flex-end; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
-        .badge { width: 60px; height: 24px; border-radius: var(--radius-pill); }
+        .sk-badge { width: 72px; height: 22px; border-radius: var(--radius-pill); }
+        .sk-date { width: 84px; height: 12px; }
+        .sk-arrow { width: 12px; height: 12px; }
+        .sk-bar { flex: 1 1 220px; min-width: 180px; height: 6px; border-radius: var(--radius-pill); }
+        .sk-pct { width: 44px; height: 12px; }
+        .sk-tag { width: 104px; height: 22px; border-radius: var(--radius-pill); }
       `}${COMPONENT_STYLES}</style>
-      <div class="card" part="card">
-        <div class="header">
-          <div class="dates">
-            <div class="skeleton line line-sm"></div>
-            <div class="skeleton line line-md"></div>
-            <div class="skeleton line line-sm" style="margin-top:8px"></div>
-            <div class="skeleton line line-md"></div>
-          </div>
-          <div class="tshares">
-            <div class="skeleton line line-sm"></div>
-            <div class="skeleton line" style="width:70px;height:20px"></div>
-          </div>
-        </div>
-        <div class="progress">
-          <div class="skeleton line" style="width:100%;margin-bottom:8px"></div>
-          <div class="skeleton bar"></div>
-        </div>
-        <div class="footer">
-          <div class="skeleton badge"></div>
-        </div>
+      <div class="miner-row">
+        <span class="skeleton sk-badge"></span>
+        <span class="skeleton sk-date"></span>
+        <span class="skeleton sk-arrow"></span>
+        <span class="skeleton sk-date"></span>
+        <span class="skeleton sk-bar"></span>
+        <span class="skeleton sk-pct"></span>
+        <span class="skeleton sk-tag"></span>
       </div>
     `;
   }
