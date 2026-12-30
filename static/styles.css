@@ -765,6 +765,10 @@ label {
     box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
 }
 
+.form-input.is-valid {
+    border-color: var(--success);
+}
+
 textarea.form-input {
     min-height: 120px;
     resize: vertical;
