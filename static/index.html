@@ -285,7 +285,7 @@
         <stat-card id="card-daily-interest" label="Daily Interest" value="0.00 HEX" subvalue="$0.00"></stat-card>
       </div>
 
-      <portfolio-panel title="Historical Portfolio Value">
+      <portfolio-panel heading="Historical Portfolio Value">
         <div class="card-actions portfolio-chart-actions mb-1">
           <span class="portfolio-chart-status" id="portfolio-zoom-status">Full history</span>
           <button class="btn btn-secondary btn-sm" id="portfolio-zoom-out" type="button">Zoom out</button>
@@ -334,7 +334,7 @@
     <!-- ========== CHARTS ========== -->
     <section class="tab-content" id="charts" role="tabpanel" aria-labelledby="tab-charts">
 
-      <live-chart-panel title="Live Chart">
+      <live-chart-panel heading="Live Chart">
         <div class="live-chart-controls mb-1">
           <div class="chart-type-toggle" role="group" aria-label="Chart type">
             <button class="chart-type-btn active" type="button" data-type="candles">Candles</button>
@@ -378,25 +378,25 @@
       </live-chart-panel>
 
       <div class="charts-grid">
-        <chart-card title="HEX Price">
+        <chart-card heading="HEX Price">
           <span class="chart-metric" id="price-value">$0.0000</span>
           <div class="chart-container">
             <canvas id="priceChart" role="img" aria-label="HEX price history chart"></canvas>
           </div>
         </chart-card>
-        <chart-card title="T-Share Rate">
+        <chart-card heading="T-Share Rate">
           <span class="chart-metric" id="tshare-rate-value">0.00 HEX</span>
           <div class="chart-container">
             <canvas id="tshareRateChart" role="img" aria-label="T-share rate history chart"></canvas>
           </div>
         </chart-card>
-        <chart-card title="Payout Per T-Share">
+        <chart-card heading="Payout Per T-Share">
           <span class="chart-metric" id="payout-per-tshare-value">0.000 HEX</span>
           <div class="chart-container">
             <canvas id="payoutPerTshareChart" role="img" aria-label="Payout per T-share history chart"></canvas>
           </div>
         </chart-card>
-        <chart-card title="Daily Payout">
+        <chart-card heading="Daily Payout">
           <span class="chart-metric" id="daily-payout-value">0.00 HEX</span>
           <div class="chart-container">
             <canvas id="dailyPayoutChart" role="img" aria-label="Daily payout history chart"></canvas>
@@ -409,7 +409,7 @@
     <!-- ========== SETTINGS ========== -->
     <section class="tab-content" id="settings" role="tabpanel" aria-labelledby="tab-settings">
 
-      <settings-card title="Live Data Settings">
+      <settings-card heading="Live Data Settings">
         <div class="form-group">
           <label for="frequency">Update Frequency (minutes)</label>
           <div class="input-group">
@@ -420,7 +420,7 @@
         </div>
       </settings-card>
 
-      <settings-card title="Live Chart Settings">
+      <settings-card heading="Live Chart Settings">
         <div class="form-row">
           <div class="form-group">
             <label for="live-chart-range-hours">Time Range — Hours</label>
@@ -436,7 +436,7 @@
         <button class="btn btn-primary" id="save-live-chart-settings-btn" type="button">Save Live Chart Settings</button>
       </settings-card>
 
-      <settings-card title="Wallet Addresses">
+      <settings-card heading="Wallet Addresses">
         <div class="form-group">
           <label for="wallet-addresses">Address</label>
           <textarea class="form-input" id="wallet-addresses" rows="3" spellcheck="false"
@@ -450,7 +450,7 @@
         </div>
       </settings-card>
 
-      <settings-card title="Liquid HEX Settings">
+      <settings-card heading="Liquid HEX Settings">
         <div class="form-group">
           <label for="liquid-hex">Liquid HEX Amount</label>
           <div class="input-group">
@@ -462,7 +462,7 @@
         </div>
       </settings-card>
 
-      <settings-card title="Historical Chart Settings">
+      <settings-card heading="Historical Chart Settings">
         <div class="form-group">
           <label for="hist-start-day">Starting Day</label>
           <div class="input-group">
@@ -473,7 +473,7 @@
         </div>
       </settings-card>
 
-      <settings-card title="Add New Miner">
+      <settings-card heading="Add New Miner">
         <div class="form-row">
           <div class="form-group">
             <label for="start-date">Start Date</label>
@@ -501,12 +501,12 @@
         </button>
       </settings-card>
 
-      <settings-card title="Existing Miners">
+      <settings-card heading="Existing Miners">
         <p class="form-hint">View and manage all your tracked miners, including completed ones.</p>
         <button class="btn btn-secondary" id="view-existing-miners-btn" type="button">View Existing Miners</button>
       </settings-card>
 
-      <settings-card title="Diagnostics">
+      <settings-card heading="Diagnostics">
         <div id="status-panel" class="status-panel" role="status">Loading…</div>
       </settings-card>
 

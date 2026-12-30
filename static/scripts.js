@@ -113,7 +113,7 @@ function showNotification(message, type = 'success') {
 function showConfirmModal(title, message) {
   return new Promise(resolve => {
     const modal = document.createElement('app-modal');
-    modal.setAttribute('title', title);
+    modal.setAttribute('heading', title);
 
     const body = document.createElement('p');
     body.textContent = message;
