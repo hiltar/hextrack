@@ -618,3 +618,51 @@ class SettingsCard extends HTMLElement {
   }
 }
 customElements.define('settings-card', SettingsCard);
+
+// ---------------------------------------------------------------------------
+// <chart-card> — Chart card with title and slotted content
+// Usage: <chart-card title="HEX Price"> ...metric + canvas... </chart-card>
+// Slotted content stays in light DOM so canvas/IDs remain accessible.
+// ---------------------------------------------------------------------------
+class ChartCard extends HTMLElement {
+  static get observedAttributes() { return ['title']; }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback() { this.render(); }
+  attributeChangedCallback() { this.render(); }
+
+  render() {
+    const title = this.getAttribute('title') || '';
+
+    this.shadowRoot.innerHTML = `
+      ${createStyle(BASE_STYLES + `
+        :host {
+          display: block;
+        }
+        .chart-card {
+          background: var(--surface);
+          padding: 1rem;
+          border-radius: var(--radius);
+          border: 1px solid var(--border);
+          width: 100%;
+          box-shadow: 0 2px 8px rgba(0,0,0,0.28);
+        }
+        .title {
+          margin-bottom: 0.5rem;
+          font-size: 1.1rem;
+          line-height: 1.3;
+          color: var(--text);
+        }
+      `)}
+      <div class="chart-card" part="card">
+        <h4 class="title">${title}</h4>
+        <slot></slot>
+      </div>
+    `;
+  }
+}
+customElements.define('chart-card', ChartCard);
