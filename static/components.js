@@ -8,8 +8,6 @@
 // ---------------------------------------------------------------------------
 // Base helpers
 // ---------------------------------------------------------------------------
-const html = (strings, ...values) => strings.reduce((acc, str, i) => acc + str + (values[i] ?? ''), '');
-
 function createStyle(content) {
   const style = document.createElement('style');
   style.textContent = content;
@@ -181,8 +179,6 @@ class TickerItem extends HTMLElement {
 
   setValue(v) {
     this.setAttribute('value', v);
-    const el = this.shadowRoot.getElementById('ticker-value');
-    if (el) el.textContent = v;
   }
 }
 customElements.define('ticker-item', TickerItem);
@@ -309,10 +305,6 @@ class MinerCard extends HTMLElement {
     const matured = p.matured;
     const completed = m.status === 'completed';
     const cardClass = `miner-card${matured ? ' matured' : ''}${completed ? ' completed' : ''}`;
-
-    const maturityText = matured
-      ? `Matured on ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
-      : `${p.left} days remaining · ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 
     const statusLabel = completed ? 'Completed' : matured ? 'Matured' : 'Active';
     const statusClass = completed ? 'completed' : matured ? 'matured' : 'active';
@@ -686,7 +678,11 @@ class AppModal extends HTMLElement {
   set open(v) { this.toggleAttribute('open', v); }
 
   showModal() { this.open = true; }
-  close() { this.open = false; this.dispatchEvent(new CustomEvent('close')); }
+  close() {
+    if (!this.open) return;
+    this.open = false;
+    this.dispatchEvent(new CustomEvent('close'));
+  }
 
   render() {
     const title = this.getAttribute('title') || '';
@@ -783,14 +779,25 @@ class FilterTabs extends HTMLElement {
     this._activeFilter = 'active';
     this._sortOptions = [];
     this._activeSort = 'endDate';
+    this._renderQueued = false;
   }
 
-  set filters(f) { this._filters = f; this.render(); }
-  set activeFilter(v) { this._activeFilter = v; this.render(); }
-  set sortOptions(o) { this._sortOptions = o; this.render(); }
-  set activeSort(v) { this._activeSort = v; this.render(); }
+  set filters(f) { this._filters = f; this._scheduleRender(); }
+  set activeFilter(v) { this._activeFilter = v; this._scheduleRender(); }
+  set sortOptions(o) { this._sortOptions = o; this._scheduleRender(); }
+  set activeSort(v) { this._activeSort = v; this._scheduleRender(); }
 
   connectedCallback() { this.render(); }
+  disconnectedCallback() { this._renderQueued = false; }
+
+  _scheduleRender() {
+    if (this._renderQueued) return;
+    this._renderQueued = true;
+    requestAnimationFrame(() => {
+      this._renderQueued = false;
+      if (this.isConnected) this.render();
+    });
+  }
 
   render() {
     const filtersHtml = this._filters.map(f => `
