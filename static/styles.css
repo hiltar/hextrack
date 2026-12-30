@@ -1495,6 +1495,87 @@ textarea.form-input {
     border: 1px solid rgba(34, 197, 94, 0.25);
 }
 
+/* Miner filter tabs and sort controls */
+.miner-filter-tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+}
+
+.miner-filter-tab {
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.miner-filter-tab:hover {
+    border-color: var(--primary);
+    color: var(--text);
+}
+
+.miner-filter-tab.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-contrast);
+}
+
+.miner-sort-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.miner-sort-label {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.miner-sort-select {
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.miner-sort-select:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: var(--focus-ring);
+}
+
+/* Enhanced miner cards */
+.miner-card.matured {
+    border-color: rgba(34, 197, 94, 0.3);
+}
+
+.miner-card.completed {
+    opacity: 0.75;
+}
+
+.miner-date-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.miner-maturity-date {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 400;
+}
+
 /* ============ Transaction History ============ */
 .card-actions { display: inline-flex; gap: 0.5rem; flex-wrap: wrap; }
 .mono { font-family: var(--mono-font); }
