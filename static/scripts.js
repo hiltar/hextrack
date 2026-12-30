@@ -79,7 +79,9 @@ const S = {
   txMarkersRetryAt: 0,
   portfolioFullRange: null,
   portfolioView: null,
-  hexETag: LS.get('hexjson-etag') || ''
+  hexETag: LS.get('hexjson-etag') || '',
+  minerSort: LS.get('miner-sort') || 'endDate',
+  minerFilter: LS.get('miner-filter') || 'active'
 };
 window.HEXJSON_CACHE = S.hexjson;
 const RING_C = 2 * Math.PI * 16;
@@ -617,16 +619,35 @@ function minerProgress(m) {
   const total = Math.max(1, Math.round((end - start) / DAY_MS));
   const elapsed = Math.max(0, Math.min(total, Math.floor((now - start) / DAY_MS)));
   const left = Math.max(0, Math.ceil((end - now) / DAY_MS));
-  return { total, elapsed, left, matured: end <= now, pct: Math.min(100, (elapsed / total) * 100) };
+  const matured = end <= now;
+  const maturityDate = new Date(end);
+  return { 
+    total, elapsed, left, matured, 
+    pct: Math.min(100, (elapsed / total) * 100),
+    maturityDate,
+    startDate: s,
+    endDate: e
+  };
 }
 
 function sortMiners(list) {
   const t = v => parseDateDDMMYYYY(v)?.getTime() ?? 0;
-  return [...list].sort((a, b) => t(a.endDate) - t(b.endDate) || t(a.startDate) - t(b.startDate));
+  const sorters = {
+    endDate: (a, b) => t(a.endDate) - t(b.endDate) || t(a.startDate) - t(b.startDate),
+    startDate: (a, b) => t(a.startDate) - t(b.startDate) || t(a.endDate) - t(b.endDate),
+    tShares: (a, b) => (Number(b.tShares) || 0) - (Number(a.tShares) || 0),
+    progress: (a, b) => {
+      const pa = minerProgress(a), pb = minerProgress(b);
+      if (!pa || !pb) return 0;
+      return pb.pct - pa.pct;
+    }
+  };
+  return [...list].sort(sorters[S.minerSort] || sorters.endDate);
 }
 
 function renderMiners() {
   const active = S.miners.filter(m => m.status !== 'completed');
+  const completed = S.miners.filter(m => m.status === 'completed');
   S.totalTShares = active.reduce((a, m) => a + (Number(m.tShares) || 0), 0);
   setText('total-tshares', fmt(S.totalTShares, 2));
   updateProfileStats();
@@ -634,26 +655,90 @@ function renderMiners() {
   const box = $('active-miners');
   if (box) {
     box.innerHTML = '';
-    if (!active.length) {
+    
+    // Filter tabs
+    const tabs = document.createElement('div');
+    tabs.className = 'miner-filter-tabs';
+    const filters = [
+      { id: 'active', label: `Active (${active.length})` },
+      { id: 'completed', label: `Completed (${completed.length})` },
+      { id: 'all', label: `All (${S.miners.length})` }
+    ];
+    filters.forEach(f => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `miner-filter-tab${S.minerFilter === f.id ? ' active' : ''}`;
+      btn.textContent = f.label;
+      btn.addEventListener('click', () => {
+        S.minerFilter = f.id;
+        LS.set('miner-filter', f.id);
+        renderMiners();
+      });
+      tabs.appendChild(btn);
+    });
+    box.appendChild(tabs);
+    
+    // Sort control
+    const sortRow = document.createElement('div');
+    sortRow.className = 'miner-sort-row';
+    const sortLabel = document.createElement('label');
+    sortLabel.textContent = 'Sort by:';
+    sortLabel.className = 'miner-sort-label';
+    const sortSelect = document.createElement('select');
+    sortSelect.className = 'miner-sort-select';
+    [
+      { value: 'endDate', label: 'End Date' },
+      { value: 'startDate', label: 'Start Date' },
+      { value: 'tShares', label: 'T-Shares' },
+      { value: 'progress', label: 'Progress' }
+    ].forEach(opt => {
+      const o = document.createElement('option');
+      o.value = opt.value;
+      o.textContent = opt.label;
+      o.selected = S.minerSort === opt.value;
+      sortSelect.appendChild(o);
+    });
+    sortSelect.addEventListener('change', () => {
+      S.minerSort = sortSelect.value;
+      LS.set('miner-sort', S.minerSort);
+      renderMiners();
+    });
+    sortRow.append(sortLabel, sortSelect);
+    box.appendChild(sortRow);
+    
+    // Filter miners based on selected filter
+    let displayMiners;
+    if (S.minerFilter === 'active') displayMiners = active;
+    else if (S.minerFilter === 'completed') displayMiners = completed;
+    else displayMiners = S.miners;
+    
+    if (!displayMiners.length) {
       const p = document.createElement('p');
       p.className = 'empty-msg';
-      p.textContent = 'No active miners.';
+      const messages = {
+        active: 'No active miners.',
+        completed: 'No completed miners.',
+        all: 'No miners yet.'
+      };
+      p.textContent = messages[S.minerFilter] || 'No miners.';
       box.appendChild(p);
     }
-    sortMiners(active).forEach(m => {
+    
+    sortMiners(displayMiners).forEach(m => {
       const p = minerProgress(m);
       if (!p) return;
 
       const card = document.createElement('div');
-      card.className = 'miner-card';
+      card.className = `miner-card${p.matured ? ' matured' : ''}${m.status === 'completed' ? ' completed' : ''}`;
 
       const head = document.createElement('div');
       head.className = 'miner-card-header';
 
       const dates = document.createElement('div');
       dates.className = 'miner-dates';
-      [['Start Date', m.startDate], ['End Date', m.endDate]].forEach(([label, value]) => {
+      [['Start', m.startDate], ['End', m.endDate]].forEach(([label, value]) => {
         const wrap = document.createElement('div');
+        wrap.className = 'miner-date-item';
         const lab = document.createElement('span');
         lab.className = 'miner-date-label';
         lab.textContent = label;
@@ -682,10 +767,24 @@ function renderMiners() {
 
       const dl = document.createElement('span');
       dl.className = 'miner-days-left';
-      const strong = document.createElement('strong');
-      strong.textContent = p.matured ? 'Matured' : String(p.left);
-      dl.appendChild(strong);
-      if (!p.matured) dl.appendChild(document.createTextNode(' days remaining'));
+      if (p.matured) {
+        const strong = document.createElement('strong');
+        strong.textContent = 'Matured';
+        dl.appendChild(strong);
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'miner-maturity-date';
+        dateSpan.textContent = ` on ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+        dl.appendChild(dateSpan);
+      } else {
+        const strong = document.createElement('strong');
+        strong.textContent = String(p.left);
+        dl.appendChild(strong);
+        dl.appendChild(document.createTextNode(' days remaining'));
+        const etaSpan = document.createElement('span');
+        etaSpan.className = 'miner-maturity-date';
+        etaSpan.textContent = ` · ${p.maturityDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+        dl.appendChild(etaSpan);
+      }
 
       const pct = document.createElement('span');
       pct.className = 'miner-percentage';
@@ -709,7 +808,7 @@ function renderMiners() {
       foot.className = 'miner-card-footer';
       const badge = document.createElement('span');
       badge.className = `miner-status-badge ${p.matured ? 'matured' : 'active'}`;
-      badge.textContent = p.matured ? 'Matured' : 'Active';
+      badge.textContent = m.status === 'completed' ? 'Completed' : p.matured ? 'Matured' : 'Active';
       foot.appendChild(badge);
 
       if (m.address) {
@@ -717,7 +816,7 @@ function renderMiners() {
         tag.className = 'miner-source-tag';
         tag.textContent = `${m.address.slice(0, 6)}…${m.address.slice(-4)}`;
         foot.appendChild(tag);
-      } else if (p.matured) {
+      } else if (p.matured && m.status !== 'completed') {
         const end = document.createElement('button');
         end.type = 'button';
         end.className = 'btn btn-sm btn-danger';
