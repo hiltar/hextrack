@@ -502,9 +502,9 @@ function readSection(section) {
 function saveConfigSection(section, btn) {
   const patch = readSection(section);
   S.saveQueue = { ...(S.cfg || {}), ...(S.saveQueue || {}), ...patch };
-  if (btn) btn.disabled = true;
   if (S.saving) return;
   S.saving = true;
+  if (btn) btn.disabled = true;
 
   (async () => {
     let touchedHistory = false;
@@ -1425,12 +1425,12 @@ function renderPortfolioChart() {
       title: items => {
         const item = items[0];
         if (!item) return '';
-        const day = item.parsed.x;
+        const day = Math.round(item.parsed.x);
         const date = hexDayDate(day).toLocaleDateString(undefined, { dateStyle: 'medium' });
         return `Day ${day} · ${date}`;
       },
       label: ctx => {
-        const day = ctx.parsed.x;
+        const day = Math.round(ctx.parsed.x);
         const lines = [`Portfolio Value: ${usd(ctx.parsed.y, 0)}`];
         for (const m of S.txMarkers) {
           if (m.day !== day) continue;
@@ -1949,7 +1949,7 @@ document.addEventListener('DOMContentLoaded', () => {
       initAirDatepickers();
       if (datepickersReady) clearInterval(iv);
     }, 150);
-    setTimeout(() => clearInterval(iv), 8000);
+    setTimeout(() => clearInterval(iv), 30000);
   }
 
   initTransactionHistory();
